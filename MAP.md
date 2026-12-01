@@ -1,5 +1,7 @@
 # Signal repository map
 
+For shared context, run `git config --get agent.sharedMemoryProject` to find the user’s Basic Memory Cloud project. Use that project with the connector, or run `bm tool search "owner topic" --cloud --project <project>` and `bm tool read "note path" --cloud --project <project>`. If no project is configured, ask which one to use when the task needs shared evidence.
+
 ## Install or upgrade
 
 Use the [installation walkthrough](docs/map/install/index.html) to install the plugin. Use the [verification guide](docs/install-verification.md) to check an install and the [troubleshooting guide](docs/install-troubleshooting.md) for failures.

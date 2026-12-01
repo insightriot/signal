@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+For cross-project work, use the shared knowledge lookup in [MAP.md](MAP.md) and cite the relevant sections. Skip the lookup for self-contained local tasks.
+
 Guidance for Claude Code when working in this repository.
 
 ## What this is
