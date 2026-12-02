@@ -20,9 +20,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { extractSection } from '../plugin/tools/lib/landscape.js';
 
-const FIXTURE_DIR = new URL('./fixtures/synthesizer-bug-r1/', import.meta.url).pathname;
+const FIXTURE_DIR = fileURLToPath(new URL('./fixtures/synthesizer-bug-r1/', import.meta.url));
 const EXPECTED_LANDSCAPE = join(FIXTURE_DIR, 'expected', 'LANDSCAPE.md');
 const EXPECTED_PROJECT = join(FIXTURE_DIR, 'expected', 'PROJECT.md');
 const ACTUAL_LANDSCAPE = join(FIXTURE_DIR, 'actual', 'LANDSCAPE.md');
@@ -148,7 +149,7 @@ describe('synthesizer Layer B: embedSection helper (RED until M4.5.E7.S1.t5)', (
 
 describe('synthesizer Layer B: init.md template wiring (S1.t6)', () => {
   it('commands/init.md Step 3 references embedSection for the structure-scan Source Tree', async () => {
-    const initMd = await read(new URL('../plugin/commands/init.md', import.meta.url).pathname);
+    const initMd = await read(fileURLToPath(new URL('../plugin/commands/init.md', import.meta.url)));
     expect(initMd).toContain("embedSection(scans.structure, 'Source Tree (depth-3)')");
     expect(initMd.match(/embedSection/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
