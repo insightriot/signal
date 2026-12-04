@@ -6,6 +6,7 @@
 // returns plain arrays of violations the test can format into messages.
 
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Read a commands/*.md file from the PLUGIN root (M6.E1 — the payload moved
@@ -16,7 +17,7 @@ import { readFile } from 'node:fs/promises';
  * @returns {Promise<{path: string, content: string, lines: string[]}>}
  */
 export async function loadTemplate(relPath) {
-  const path = new URL('../../plugin/' + relPath, import.meta.url).pathname;
+  const path = fileURLToPath(new URL('../../plugin/' + relPath, import.meta.url));
   const content = await readFile(path, 'utf8');
   return { path, content, lines: content.split('\n') };
 }
