@@ -1,7 +1,7 @@
 {
   "name": "signal",
   "version": "0.1.55",
-  "description": "Disciplined AI development workflow \u2014 integrates GSD, Agent Skills, and patterns from the broader Claude Code plugin ecosystem, with a project-complexity calibration router.",
+  "description": "A Claude Code plugin that makes the agent read the known open problems before it builds and file what it leaves open after, so the next build finds it.",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"

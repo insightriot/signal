@@ -112,7 +112,7 @@
 
 <header>
   <h1>Install Signal</h1>
-  <p class="lede">Signal is a <strong>Claude Code plugin</strong> that puts a disciplined workflow around AI-assisted development — and right-sizes how much rigor you get, so a throwaway script isn't treated like a payments system. This page gets it installed and gets your first project running on it.</p>
+  <p class="lede">Signal is a <strong>Claude Code plugin</strong> that makes the agent read the known open problems before it builds, agree the size of the job with you, and file what it leaves open where the next build will find it. This page gets it installed and gets your first build running.</p>
 </header>
 
 <h2><span class="glyph">01</span>Before you start</h2>
@@ -154,85 +154,61 @@
   <strong>If the install fails with a permissions or SSH error</strong>, your machine has a non-default SSH setup and the plugin loader is reaching for SSH when it should use HTTPS. Run <code>export CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1</code> in your shell and retry. Other symptoms are covered in <a href="https://github.com/InsightRiot/signal/blob/main/docs/install-troubleshooting.md">install troubleshooting</a>.
 </div>
 
-<h2><span class="glyph">03</span>Start a new project</h2>
+<h2><span class="glyph">03</span>Your first build</h2>
 
 <ol class="steps">
   <li>
-    <h3>Make it a git repo</h3>
-    <p>Signal stores your project's memory in <code>.planning/</code>, and that only survives if it's tracked.</p>
+    <h3>Use a git repo</h3>
+    <p>Signal keeps your project's records in <code>.planning/</code>, and they only survive if they're tracked.</p>
+  </li>
+  <li>
+    <h3>Write the item in a backlog</h3>
+    <p>Create <code>.planning/BACKLOG.md</code>: a <code>## </code> section, and the item as a <code>### </code> heading with what you want and why. Commit it.</p>
     <div class="snip">
-      <pre>mkdir my-project &amp;&amp; cd my-project
-git init</pre>
+      <pre># Backlog
+
+## Export
+
+### Export the report as CSV
+Users want to open the monthly report in a spreadsheet.</pre>
       <button type="button">Copy</button>
     </div>
   </li>
   <li>
-    <h3>Say what you're building</h3>
-    <p>Five questions about intent. Produces <code>.planning/PROJECT.md</code>.</p>
+    <h3>Build it</h3>
+    <p>Name the item in a few words. If it isn't in the backlog yet, the agent files it and starts again.</p>
     <div class="snip">
-      <pre>/sig:new-project</pre>
+      <pre>/sig:build export the report as CSV</pre>
       <button type="button">Copy</button>
     </div>
-  </li>
-  <li>
-    <h3>Calibrate the rigor</h3>
-    <p>This is the part that makes Signal different. Five diagnostic questions — scope, stakes, novelty, reversibility, and time horizon — decide how much process you actually get.</p>
-    <div class="snip">
-      <pre>/sig:calibrate</pre>
-      <button type="button">Copy</button>
-    </div>
-    <p>Out comes <code>.planning/PROFILE.md</code>: your tier (<strong>SKETCH</strong>, <strong>FEATURE</strong>, <strong>SPIKE</strong> or <strong>FULL</strong>) and the rigor toggles every later command reads — whether tests come first, how deep security review goes, how strictly test coverage is mapped.</p>
   </li>
 </ol>
 
-<h2><span class="glyph">04</span>Or bring Signal to code you already have</h2>
+<h2><span class="glyph">04</span>What happens</h2>
 
-<p>This is the more common path. Use <code>/sig:init</code> instead of <code>/sig:new-project</code> — it reads your repo first, so you're not describing a codebase Signal could have just looked at.</p>
+<ol>
+  <li><strong>The open problems come first.</strong> The other items in the same backlog section, and the open bugs that name the same files, are put in front of the agent before it reads anything. It fixes each one or says why it's leaving it.</li>
+  <li><strong>You pick the size.</strong> The agent proposes up to three, one recommended: as asked, deeper, or the goal behind the request, each with its checks and the files it expects to touch. Then it stops for your pick.</li>
+  <li><strong>It builds inside that size</strong>, tests first. New ideas that come up are filed, not built.</li>
+  <li><strong>It leaves the record.</strong> The item is struck through and dated, with a <code>Built:</code> line saying what was built and why. Every limit becomes its own open item.</li>
+  <li><strong>Signal checks the record.</strong> If the agent names a limit it didn't file, it's sent back once to file it.</li>
+</ol>
 
-<div class="snip">
-  <pre><span class="c"># in a git repo that already has commits</span>
-/sig:init
-/sig:calibrate</pre>
-  <button type="button">Copy</button>
-</div>
-
-<p><code>/sig:init</code> runs four read-only scanners over your code — no installs, no edits — and writes a <code>LANDSCAPE.md</code> describing what it found, plus a draft <code>PROJECT.md</code>.</p>
-
-<div class="note warn">
-  <strong>Read <code>LANDSCAPE.md</code> and <code>PROJECT.md</code> before you calibrate.</strong> Anything Signal inferred is marked <code>[INFERRED — please verify]</code>, and anything it couldn't infer is marked <code>[FILL IN]</code>. Calibration depends on stakes, reversibility and horizon — none of which live in your code. Answering those from an unreviewed draft gets you the wrong tier.
-</div>
-
-<h2><span class="glyph">05</span>Then walk the phases</h2>
-
-<p>Six commands, in order. Each one reads your tier first and skips itself if your tier doesn't need it.</p>
-
-<div class="snip">
-  <pre>/sig:discuss   <span class="c"># lock the decisions before writing code</span>
-/sig:plan      <span class="c"># research, then a plan sliced into tasks</span>
-/sig:execute   <span class="c"># build it, committing as you go</span>
-/sig:verify    <span class="c"># run the suite, check it against the criteria</span>
-/sig:review    <span class="c"># quality, security, performance, simplification</span>
-/sig:ship      <span class="c"># pre-ship checklist, clean history, PR</span></pre>
-  <button type="button">Copy</button>
-</div>
-
-<p>You don't have to remember which apply. A SKETCH project skips <code>/sig:review</code> entirely; a SPIKE skips <code>/sig:ship</code>, because its output is a finding rather than a deliverable. The commands know.</p>
-
-<h2><span class="glyph">06</span>Day to day</h2>
+<h2><span class="glyph">05</span>Day to day</h2>
 
 <table>
   <tr><th>Command</th><th>When you'd reach for it</th></tr>
-  <tr><td><code>/sig:status</code></td><td>Where am I? Read-only, changes nothing.</td></tr>
-  <tr><td><code>/sig:resume</code></td><td>Coming back after a break or a context clear. Re-orients you.</td></tr>
-  <tr><td><code>/sig:add "…"</code></td><td>An idea arrives mid-flow. Captures it without derailing the phase you're in.</td></tr>
-  <tr><td><code>/sig:escalate</code></td><td>The work turned out bigger — or smaller — than you calibrated for. Moves the tier either way.</td></tr>
+  <tr><td><code>/sig:build …</code></td><td>Build the next backlog item.</td></tr>
+  <tr><td><code>/sig:add "…"</code></td><td>An idea arrives mid-work. Captures it without stopping you. <code>--bug</code> files it as a bug.</td></tr>
 </table>
 
-<p>There are 20 commands in total. These are the ones worth knowing on day one.</p>
+<div class="note">
+  <strong>The other commands are frozen.</strong> <code>/sig:calibrate</code>, the tiers and the six-phase workflow (<code>/sig:discuss</code> to <code>/sig:ship</code>) still ship for one project in production, but get no new features and are due to be archived. Don't start a new project on them. The <a href="https://github.com/InsightRiot/signal/blob/main/README.md">README</a> lists them.
+</div>
 
-<h2><span class="glyph">07</span>One thing that trips people up</h2>
+<h2><span class="glyph">06</span>One thing that trips people up</h2>
 
-<p><strong>Keep <code>.planning/</code> in git.</strong> It looks like scratch state and it is not — it's the project's memory. It's what lets a fresh session pick up where the last one stopped, and what makes <code>/sig:resume</code> worth running. Add it to <code>.gitignore</code> and you get a workflow with amnesia.</p>
+<p><strong>Keep <code>.planning/</code> in git.</strong> It looks like scratch state and it is not: it's the project's memory, the record of what was built, why, and what was left open. Add it to <code>.gitignore</code> and the next build starts blind.</p>
 
 <footer>
   <p><a href="https://signal.insightriot.com">The workflow map</a> &nbsp;·&nbsp; <a href="https://github.com/InsightRiot/signal">Source on GitHub</a> &nbsp;·&nbsp; <a href="https://github.com/InsightRiot/signal/blob/main/README.md">Full README</a></p>

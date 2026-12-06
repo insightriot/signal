@@ -75,7 +75,6 @@ const REQUIRED_FILES = [
 const REQUIRED_REPO_FILES = [
   '.claude-plugin/marketplace.json',
   'docs/vs.md',
-  'docs/launch-post.md',
 ];
 
 // Commands are sourced from the single roster authority (tools/lib/roster.js) —

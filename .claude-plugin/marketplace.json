@@ -4,13 +4,13 @@
     "name": "InsightRiot"
   },
   "metadata": {
-    "description": "Disciplined AI development workflow integrating GSD's execution orchestration, Agent Skills' quality enforcement, and patterns from the broader Claude Code plugin ecosystem — with a project-complexity calibration router that right-sizes rigor per project tier."
+    "description": "A Claude Code plugin that makes the agent read the known open problems before it builds and file what it leaves open after, so the next build finds it."
   },
   "plugins": [
     {
       "name": "sig",
       "source": "./plugin",
-      "description": "Phase-0 + six-phase AI development workflow (CALIBRATE → DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW → SHIP) with on-demand quality skills, specialized agents, anti-rationalization gates, and project-tier calibration. Slash-command prefix: /sig:* (Signal is the project brand; sig is the namespace). Integrates patterns from GSD, Agent Skills, and the broader Claude Code plugin ecosystem (gstack, pm-skills, superpowers, compound-engineering, planning-with-files, oh-my-claudecode)."
+      "description": "Before the agent builds a backlog item, show it the open problems beside the item and agree the job's size with you; after, check that every limit it named was filed. Core command: /sig:build. The older six-phase workflow ships frozen. Slash-command prefix: /sig:* (Signal is the project brand; sig is the namespace)."
     }
   ]
 }

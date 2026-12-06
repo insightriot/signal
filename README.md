@@ -1,25 +1,31 @@
 # Signal
 
-> Disciplined AI development workflow with a project-complexity calibration layer. Right-sized rigor per project tier — so you don't over-engineer throwaways or under-engineer production systems.
+> A Claude Code plugin that makes the agent deal with the known problems before it builds, agree the size of the job with you, and file what it leaves unfinished where the next build will find it.
 
-Signal is a Claude Code plugin. Run a six-phase workflow (`calibrate → discuss → plan → execute → verify → review → ship`) where every phase reads a `PROFILE.md` written at calibration time, and *that* drives whether you get TDD, four research agents, an 8-dimension plan validation, a full security audit, all of those — or none of them.
+Signal is being cut down to a small core, and `/sig:build` is that core. The plan, and the measurements behind it, are in [`.planning/SLIM-SIGNAL.md`](.planning/SLIM-SIGNAL.md). The older six-phase workflow still ships but is frozen: see [Older commands](#older-commands-frozen).
 
-A 30-line throwaway script doesn't need ceremony. A production service handling other people's data does. Signal calibrates once and the workflow self-tunes.
+## Why
 
-## Why this exists
+Signal was tested against plain Claude Code on a real project:
 
-Most AI-development workflows pick a fixed level of rigor. Heavy frameworks demand TDD + plans + reviews on every change; light frameworks skip discipline even when stakes are real. Both fail at the wrong end. Signal asks five diagnostic questions, classifies the work into one of four tiers (SKETCH / FEATURE / SPIKE / FULL), and then every downstream phase reads that classification as its first action.
+- **Building:** plain Claude Code built as well as Signal's six-phase workflow, about 4x faster, at under a third of the cost.
+- **Records:** two popular record-keeping tools did no better than plain `.md` files.
+- **The failure every setup shared, Signal included:** the agent did not look at the known open problems before building on top of them, and it named limits in its final message without filing them anywhere the next build would find them.
 
-In Signal's own dogfood:
+So Signal no longer tries to run the build process or own a records store. It does the part plain Claude Code does not: it shapes the work with you up front, and it makes the records get read before a build and written after it.
 
-| Tier | Throwaway | Wall clock | Source LOC | Tests | Research agents | `.planning/` artifacts |
-|---|---|---|---|---|---|---|
-| **SKETCH** | CSV-to-JSON one-shot | ~5 min | ~30 | 0 (smoke only) | 0 | 8 |
-| **FULL** | Production URL shortener | ~2 hours | ~600 | 39 | 4 | 13 |
+## What `/sig:build` does
 
-Same tooling. Same commands. The difference is calibration.
+Run `/sig:build <a few words from a backlog item>` in a project that has `.planning/BACKLOG.md`.
 
-That FULL run is committed as a worked example you can read end to end: **[`examples/url-shortener/`](./examples/url-shortener/)** — the complete `.planning/` chain (calibrate → ship) plus a runnable, zero-dependency service. Its README walks through *why* the project calibrated FULL and what each phase produced.
+1. **Finds the item.** If nothing matches, the agent files it as a new item, in your words, and starts again. If several match, it asks which.
+2. **Shows the open problems beside it.** The other items in the same backlog section, and the open bugs that name files the section names, are put in front of the agent before it reads anything. It fixes each one or says why it is leaving it.
+3. **Sizes the job with you.** An item with no agreed scope gets up to three sizes, one recommended: *as asked*; *deeper*, the same feature done as a top professional would; and *higher*, the goal behind the request. Each lists its checks and the files it expects to touch. The agent stops for your pick.
+4. **Builds inside the size you picked**, writing each check as a test before the code. New ideas that come up during the build are filed, not built.
+5. **Leaves the record.** The item is marked done with a `Built:` line saying what was built and why, with the commit or PR. Every limit or follow-up becomes its own open item. If the work stops early, the item stays open with a `Stopped:` line.
+6. **Checks the record at the end.** If the agent's final message names limits that were not filed, it is sent back once to file them. It is also shown the "never / always / only when" rules in the `AGENTS.md` and `CLAUDE.md` files of the folders it changed, and asked which ones its change affects.
+
+Steps 2 and 6 are hooks: they run as code, not as instructions the agent may skip.
 
 ## Install
 
@@ -29,12 +35,12 @@ That FULL run is committed as a worked example you can read end to end: **[`exam
 |---|---|
 | **Node.js 22+** | ESM, no native modules |
 | **Claude Code 2.1.141+** | That release shipped the `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` env var used by the troubleshooting workaround below |
-| **Operating system** | Verified on macOS; Linux/WSL untested — see [`docs/install-verification.md`](./docs/install-verification.md) for the verification matrix |
-| **Git 2.38+** | Signal's git-backed checks stop with a plain message on an older git (`.planning/` requires a git repo to be useful) |
+| **Operating system** | Verified on macOS; Linux/WSL untested. See [`docs/install-verification.md`](./docs/install-verification.md) |
+| **Git 2.38+** | `.planning/` must be in a git repository |
 
-### Via Claude Code plugin marketplace
+### Via the Claude Code plugin marketplace
 
-Walkthrough with copyable steps: **[signal.insightriot.com/install](https://signal.insightriot.com/install)** ([source](./docs/map/install/index.html)). Or just run:
+Walkthrough with copyable steps: **[signal.insightriot.com/install](https://signal.insightriot.com/install)** ([source](./docs/map/install/index.html)). Or run:
 
 ```
 /plugin marketplace add https://signal.insightriot.com/install/marketplace.json
@@ -42,37 +48,29 @@ Walkthrough with copyable steps: **[signal.insightriot.com/install](https://sign
 /reload-plugins
 ```
 
-Then try `/sig:calibrate` to confirm the install. Signal's `/sig:*` commands should autocomplete.
+Signal's `/sig:*` commands should then autocomplete.
 
-> **Installed before v0.1.26?** `/plugin marketplace add insightriot/signal` still works — you are not
-> stranded. But that form clones this whole repository on every refresh, where the address above
-> fetches a single file. Switching takes **three** commands, and the first uninstalls the plugin:
-> `/plugin marketplace remove signal`, then the `add` line above, then `/plugin install sig@signal`.
-> `add` alone does **not** bring it back, so run all three together. Your settings and your projects
-> are untouched; the plugin itself is removed and reinstalled. You do **not** need to delete anything under `~/.claude/plugins/cache/` —
-> old versions are swept automatically.
+> **Installed before v0.1.26?** `/plugin marketplace add insightriot/signal` still works, but it clones this whole repository on every refresh, where the address above fetches a single file. Switching takes **three** commands, and the first uninstalls the plugin: `/plugin marketplace remove signal`, then the `add` line above, then `/plugin install sig@signal`. `add` alone does **not** bring it back, so run all three together. Your settings and your projects are untouched. You do **not** need to delete anything under `~/.claude/plugins/cache/`; old versions are swept automatically.
 
 #### Troubleshooting install
 
-If `/plugin install` fails with `Permission denied (publickey)` or `Could not read from remote repository`, your machine has a non-default SSH config (multi-identity hosts, `IdentitiesOnly yes`, or no default `Host github.com`) and Claude Code's plugin loader is reaching for SSH. Two documented escape hatches:
+If `/plugin install` fails with `Permission denied (publickey)` or `Could not read from remote repository`, your machine has a non-default SSH config and Claude Code's plugin loader is reaching for SSH. Two fixes:
 
-1. **Use Anthropic's HTTPS-prefer env var** (Claude Code 2.1.141+):
+1. **Prefer HTTPS** (Claude Code 2.1.141+):
    ```bash
    export CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1
    ```
-   Then retry the install. This is the cleanest fix and doesn't change your SSH config.
+   Then retry the install.
 
-2. **Or install from a local clone** (no marketplace fetch involved):
+2. **Or install from a local clone:**
    ```bash
    GIT_CONFIG_GLOBAL=/dev/null git clone https://github.com/InsightRiot/signal ~/signal
    ```
    Then in Claude Code: `/plugin marketplace add ~/signal` → `/plugin install sig@signal`.
 
-As of v0.1.1, Signal's marketplace.json pins HTTPS explicitly, so option 1 should rarely be needed — but it's there if some other plugin in your stack triggers the same path.
+For other install symptoms, see [`docs/install-troubleshooting.md`](./docs/install-troubleshooting.md). For older installations, [choose the upgrade guide for your project](MAP.md#install-or-upgrade).
 
-For other install symptoms — `/plugin install` reporting "already at latest" while running stale code, missing Uninstall verb in the `/plugin` UI, plugin staying Disabled after reinstall, pre-rename `signal@signal` cache orphans — see [`docs/install-troubleshooting.md`](./docs/install-troubleshooting.md).
-
-### From source (for development or hacking on Signal itself)
+### From source
 
 ```bash
 git clone https://github.com/InsightRiot/signal
@@ -82,178 +80,83 @@ node tools/validate-plugin.js   # should report all checks green
 npm test                        # the full suite should pass
 ```
 
-Then point Claude Code at the local plugin directory (settings → plugins → load from path), or symlink into your `~/.claude/plugins/` if you prefer.
+Then load the `plugin/` folder in Claude Code (`claude --plugin-dir ./plugin`, or settings → plugins → load from path). Command files refer to `${CLAUDE_PLUGIN_ROOT}`, which Claude Code sets for an installed plugin; when developing, set it yourself: `export CLAUDE_PLUGIN_ROOT="$(pwd)/plugin"`.
 
-**`${CLAUDE_PLUGIN_ROOT}` for development.** Several command markdown files reference paths like `${CLAUDE_PLUGIN_ROOT}/skills/...` and `${CLAUDE_PLUGIN_ROOT}/state/config.json`. Claude Code sets this env var when the plugin is installed via the marketplace. For local development (or when dogfooding Signal-on-Signal), set it manually before running Claude Code:
+## Your first build
 
-```bash
-export CLAUDE_PLUGIN_ROOT="$(pwd)"   # from the Signal repo root
+In a project that is a git repository, create `.planning/BACKLOG.md`:
+
+```markdown
+# Backlog
+
+## Export
+
+### Export the report as CSV
+Users want to open the monthly report in a spreadsheet.
 ```
 
-Without it, command markdown still works — Claude resolves the literal path from context — but explicit is faster.
-
-**5-minute install target:** clone + `npm install` + validator pass takes well under that on a machine that already has Node 22 + git. Most of the time budget is `npm install` (the `yaml` runtime dep is the one external dependency).
-
-## Your first project
-
-Visual companion: **[signal.insightriot.com](https://signal.insightriot.com)** — workflow phases, tier matrix, and the 5 calibration questions on one page. ([source](./docs/map/index.html))
-
-```bash
-mkdir my-project && cd my-project
-git init   # Signal requires .planning/ to be tracked in git
-```
-
-Then in Claude Code:
+Commit it, then in Claude Code:
 
 ```
-/sig:new-project
+/sig:build export the report as CSV
 ```
 
-Claude asks five questions about what you're building. The output is a `.planning/PROJECT.md` capturing intent. Then:
+The agent shows you the open problems it found, proposes sizes, and waits for your pick. When it finishes, the item reads `### ~~Export the report as CSV~~ · **DONE — <date>**` with a `Built:` line under it, and any limits are new open items in the same file.
 
-```
-/sig:calibrate
-```
+## Records
 
-Five diagnostic questions:
+Plain `.md` files in `.planning/`, kept in git:
 
-1. **Scope** — `throwaway / feature / subsystem / product`
-2. **Stakes** — `none / minor / major / catastrophic`
-3. **Novelty** — `familiar / rare / first-for-org / first-in-industry`
-4. **Reversibility** — `trivial / moderate / painful / irreversible`
-5. **Horizon** — `hours / days / months / years`
+- **`BACKLOG.md`**: `## ` sections, each item a `### <title>` with a short description of what is wanted and why. Done items stay in the file, struck through and dated, with their `Built:` line.
+- **`BUGS.md`**: bugs, in the same shape.
 
-Out comes `.planning/PROFILE.md` with your tier and ten rigor toggles (TDD on/off, security audit none/basic/full, Nyquist test-mapping off/basic/strict, etc.).
+`/sig:add "…"` captures an idea without stopping your work (`--bug "…"` files it to `BUGS.md`).
 
-Then walk the phases:
+**Keep `.planning/` in git; do not add it to `.gitignore`.** It is the project's memory: what was built, why, and what was left open.
 
-| Command | What it does | Skipped if… |
-|---|---|---|
-| `/sig:discuss` | Lock implementation decisions; produces `CONTEXT.md` (and `REQUIREMENTS.md` for FULL). | Never. |
-| `/sig:plan` | Required drain of the captured-ideas inbox (`ISSUES-INBOX.md`, or the older `FUTURE-IDEAS.md`; `/sig:item triage` when the work store is on) → research by up to 4 angles → RESEARCH → vertical-slice plan → plan validation → test map for every acceptance criterion. | Research angles, validation dimensions and the test map scale with tier. "Defer all remaining" is always offered. |
-| `/sig:execute` | Tasks in waves from the plan's dependencies, done one at a time in the session; tests first where required; one commit per task, with a check that each new test fails without the change; progress in PROGRESS. | Never. |
-| `/sig:verify` | Check each acceptance criterion and requirement with evidence; run the suite and build; write a report that states its totals. A fail loops back to EXECUTE (asked first at `attended`). | Never. |
-| `/sig:review` | Specialist passes — code quality, security hardening, performance, simplification. Produces `1-REVIEW.md`. | SKETCH and SPIKE tiers skip REVIEW entirely. |
-| `/sig:ship` | Pre-ship checklist; clean git history; PR creation; final anti-rationalization. | SPIKE skips SHIP (its output is internal — a finding doc, not a deliverable). |
+Planned: work items move to the project's GitHub Issues ([plan](.planning/SLIM-SIGNAL.md#the-cut-down-step-by-step-steps-1-to-3-agreed-2026-11-24)).
 
-Mid-flight scope grew? `/sig:escalate` re-runs calibration, promotes tier, and preserves the decision trail in `escalation_history`.
+## Older commands (frozen)
 
-Want a status check without running anything? `/sig:status` (read-only inspection) and `/sig:resume` (re-orientation briefing for a fresh session).
+These still ship because a project in production runs on them. They get crash fixes only and no new features, and they are due to be archived once that project moves to `/sig:build`. New projects should not start on them.
 
-Got a new idea mid-flow? `/sig:add "your idea here"` captures it to the inbox, `.planning/ISSUES-INBOX.md` (or the older `FUTURE-IDEAS.md` if your repo still has it), without breaking your current phase. Know where it belongs? Route it explicitly: `--question "…"` files to [`.planning/OPEN-QUESTIONS.md`](.planning/OPEN-QUESTIONS.md), `--bug "…"` files to `.planning/BUGS.md`, and `--milestone [N] "…"` files to a holding section in a milestone file. Run it with no arguments and Signal asks one plain question ("What's the idea?") and files your answer to the inbox. Routing is the explicit flags or the default inbox — nothing in between; no automatic guessing about where your text should go. Not tier-gated; available anywhere `.planning/` exists. Planning phases pick up captured entries on the next `/sig:plan` run.
+| Commands | What they are |
+|---|---|
+| `/sig:calibrate`, `/sig:escalate` | Sort a project into a rigor tier (SKETCH / FEATURE / SPIKE / FULL) |
+| `/sig:discuss`, `/sig:plan`, `/sig:execute`, `/sig:verify`, `/sig:review`, `/sig:ship` | The six-phase workflow. `/sig:plan` first drains the captured-ideas inbox (`ISSUES-INBOX.md`, or the older `FUTURE-IDEAS.md`) |
+| `/sig:new-project`, `/sig:init` | Start a phase-workflow project, new or on an existing codebase |
+| `/sig:drive` | Run the phases without stopping at every gate |
+| `/sig:status`, `/sig:resume` | Where a phase-workflow project stands |
+| `/sig:advise` | Propose priorities from a project's `.planning/` docs |
+| `/sig:item` | The JSON work-item store |
+| `/sig:docs-migrate`, `/sig:docs-index`, `/sig:docs-sweep`, `/sig:docs-archive` | Maintain a phase-workflow project's `.planning/` docs |
 
-The very first `/sig:add` in a repo shows a one-time onboarding note — a reminder that `.planning/` is tracked in git, so captures become a permanent part of the project once you commit. How loud that note is follows your tier's `gate_strictness`: strict gives a one-time confirm, lighter settings (and projects with no `PROFILE.md` yet) give a single-line FYI, and `off` stays silent. After that first run it never appears again. The capture itself is always instant either way — the note never adds a per-capture confirmation step.
-
-### State hygiene
-
-Each phase command writes `STATE.md` and commits it with the phase's work, so the state file is current whenever a phase finishes. `/sig:resume` warns when planning files were committed after the last commit to `STATE.md`; update `STATE.md` to match and commit it to clear the warning. To keep an open question for the next session, use `/sig:add --question "…"`.
-
-`/sig:checkpoint`, the old manual refresh, was archived on 2026-10-30: the phase commands now do its job.
-
-See [`references/state-schema.md`](plugin/references/state-schema.md) for the full `STATE.md` schema and the auto-update protocol's tier-aware behavior.
-
-For older installations, [choose the upgrade guide for your project](MAP.md#install-or-upgrade).
-
-## Bringing Signal to an existing codebase
-
-If you already have code and want Signal applied to it (the most common adoption path), use `/sig:init` instead of `/sig:new-project`:
-
-```bash
-cd /path/to/your-existing-project   # must be a git repo with commits
-```
-
-In Claude Code:
-
-```
-/sig:init
-```
-
-`/sig:init` runs four parallel scanner agents that read your repo (read-only — no installs, no edits) and produces:
-
-- **`.planning/LANDSCAPE.md`** — a "lay of the land" derived from your code: detected languages and frameworks, project structure, git activity signals (cadence, contributors, hot files, health classification), test surface, open work signals (TODOs / CHANGELOG state), license, and a synthesized "What this project is" paragraph.
-- **`.planning/PROJECT.md`** — a baseline project spec drafted from `LANDSCAPE.md`, with `[INFERRED — please verify]` markers on auto-filled fields and `[FILL IN — Signal could not infer this]` markers on forward-looking fields (Success Criteria, Done When, Scope-out — these need your input, not your code's inference).
-- **`.planning/STATE.md`** — initialized to `Current Phase: CALIBRATE` so you can run `/sig:calibrate` next.
-- **`.planning/scan/{stack,structure,activity,quality}.md`** — the raw per-scanner outputs that fed `LANDSCAPE.md`. Useful for verifying any inference Signal made.
-
-**Before you run `/sig:calibrate`**, open `LANDSCAPE.md` and `PROJECT.md` and resolve the markers. Calibration depends on knowing reversibility, stakes, and horizon — all of which derive from your real goals, not Signal's inferred ones. Brownfield codebases tend to lean toward higher tiers (a 5-year-old codebase rarely calibrates to SKETCH; reversibility cost is non-trivial for established work).
-
-If `/sig:calibrate` is run in a directory with no `.planning/`, it now auto-detects whether the project is brownfield (existing code + git history + tracked source files) and recommends `/sig:init` first — so you don't have to remember the order.
-
-## `.planning/` is your project's memory — keep it in git
-
-Signal's `.planning/` directory is **not scratch state**. It holds the project's institutional memory: state, decisions log, plans, verification reports. **Commit it. Do not add it to `.gitignore`.** Any contributor who clones a Signal project without `.planning/` loses every accumulated decision, every captured assumption, every plan that drove the current code shape.
-
-Both `/sig:new-project` and `/sig:calibrate` check this on entry and refuse to proceed if `.gitignore` would silence `.planning/`. The check is non-negotiable; you can override it explicitly, and the override is logged.
+Each command's own file in [`plugin/commands/`](plugin/commands/) describes it in full, and **[signal.insightriot.com](https://signal.insightriot.com)** ([source](./docs/map/index.html)) maps every command, agent and skill that ships. The six-phase workflow is shown end to end in [`examples/url-shortener/`](./examples/url-shortener/), and the state file it keeps is described in [`plugin/references/state-schema.md`](plugin/references/state-schema.md).
 
 ## Privacy & telemetry
 
-Signal has **no analytics, no telemetry, no usage pings, and no remote logging** — all state lives in `.planning/` in your repo. It is a tool for driving AI models, so your code and docs go to the models its features use; that is what it is for. Beyond Claude Code's own calls to Anthropic's API, the network calls it makes are:
+Signal has **no analytics, no telemetry, no usage pings, and no remote logging**. All state lives in `.planning/` in your repo. It is a tool for driving AI models, so your code and docs go to the models its features use; that is what it is for. Beyond Claude Code's own calls to Anthropic's API, the network calls it makes are:
 
-1. **Version check** — `/sig:status` queries the public GitHub API for Signal's latest release tag, so they can tell you when an update is available. The result is cached ~24h and fails silently when offline. Nothing but the request itself is sent.
-2. **Origin-drift check** — `/sig:resume` and `/sig:status` run a bounded, read-only `git fetch` against **your own** git remote, to warn when someone (or another machine) pushed work your `STATE.md` doesn't reflect yet. It's the same fetch you'd run by hand; no data goes to Signal or any third party, and it's non-interactive + fails open (offline / auth-prompt / timeout → skipped).
+1. **Version check:** `/sig:status` queries the public GitHub API for Signal's latest release tag, so it can tell you when an update is available. The result is cached about 24 hours and fails silently when offline. Nothing but the request itself is sent.
+2. **Origin-drift check:** `/sig:resume` and `/sig:status` run a bounded, read-only `git fetch` against **your own** git remote, to warn when work was pushed that your `STATE.md` doesn't reflect yet. No data goes to Signal or any third party; it is non-interactive and is skipped when offline, on an auth prompt or on a timeout.
 3. **Jev (optional, off unless you set a key)** — with `TYPESAFE_API_KEY` set — in your environment or in the project's `.env` (used only when git confirms the file is ignored: a cloned repository's committed key is its author's, not yours. A copy with no git at all — a ZIP download — is not protected by this check) — `/sig:resume` and `/sig:ship` ask TypeSafe's Jev model whether paragraphs of your `STATE.md` contradict the project's current facts (phase, current Epic, in-flight work, version), and `/sig:ship` also asks, for each open bug a released changelog section mentions, whether that section says it was fixed. It sends each paragraph with those facts, and each such changelog section, to `api.typesafe.ai`. Get a key from [TypeSafe](https://typesafe.ai); no key, no call. What it is and is not: **advice only** — it never blocks a ship; it reads **`STATE.md`, and `BUGS.md` against `CHANGELOG.md`, only**; it judges only against the facts Signal derives (it cannot know what you did not record, and dates and counts are compared by code, not by the model); and it is a model's judgment, so **results can vary between runs**. `/sig:docs-sweep` never calls it.
 
-A feature that adds a call adds a line here. `node tools/audit-network-calls.js` scans Signal's source under `plugin/` and `tools/` (`.js`, `.mjs`, `.cjs`, `.json`, `.sh`) for network code — `fetch` called or passed in, `axios`, `node-fetch`, `got`, `undici`, `http`/`https` requests and the `node:http`/`net`/`tls` modules, `WebSocket`, `curl`/`wget`, and git subcommands that reach a remote — and prints each call it finds. Exit 0 means every call it **recognised** is one listed here. It is a text search, not a proof: code built to evade it (a name assembled at runtime, say) would not be found.
-
-## Command reference
-
-- **`/sig:new-project`** — initializes a new (greenfield) Signal project. Creates `.planning/`, asks for project intent, writes `PROJECT.md`, transitions into CALIBRATE.
-- **`/sig:init`** — brownfield onboarding for an existing codebase. Spawns 4 parallel scanner agents (stack / structure / activity / quality), writes `LANDSCAPE.md` + a baseline `PROJECT.md` (with `[INFERRED]` / `[FILL IN]` markers), transitions into CALIBRATE.
-- **`/sig:calibrate`** — Phase 0. Five questions → tier → `PROFILE.md` with ten rigor toggles. The contract every other phase reads.
-- **`/sig:escalate`** — re-runs calibration with prior answers as defaults, preserves `escalation_history`, and surfaces backfill warnings (e.g., strict Nyquist is one-way: code shipped before strict mode was active is structurally non-recoverable for strict Nyquist).
-- **`/sig:discuss`** — DISCUSS phase. Loads `idea-refine` + `spec-driven-development` skills. Identifies gray-area decisions; locks them via 3-options-plus-other. Output: `CONTEXT.md`, `REQUIREMENTS.md` (FULL).
-- **`/sig:plan`** — PLAN phase. Opens with a required drain of the captured-ideas inbox (`.planning/ISSUES-INBOX.md`, or the older `FUTURE-IDEAS.md`) — every un-dispositioned idea is promoted into this plan, deferred, marked shipped, merged or deleted, with a preview diff before any write; "defer all remaining" is always offered. Then research by up to 4 angles, plan validation, and a test mapped to every acceptance criterion. Output: RESEARCH, PLAN and VALIDATION, in the Epic's folder.
-- **`/sig:execute`** — EXECUTE phase. Groups the plan's tasks into waves by their dependencies and does them one at a time in the session (no executor agent is started yet). Tests first where `tdd_required`. One commit per task, then a run of its new tests on the commit before it, to show they fail without the change. Output: PROGRESS, in the Epic's folder, and the code.
-- **`/sig:verify`** — VERIFY phase. Checks each acceptance criterion and requirement with evidence, runs the full suite and build, checks the test map, and writes a report that states its totals. Output: `{phase}-VERIFICATION.md`.
-- **`/sig:review`** — REVIEW phase. Code quality, security hardening (OWASP / ASVS), performance, simplification. Output: `{phase}-REVIEW.md` with critical/important/suggestion/nit findings. (Skipped for SKETCH and SPIKE.)
-- **`/sig:ship`** — SHIP phase. Pre-ship checklist, git history hygiene, PR creation. Output: `{phase}-SHIP.md`. (Skipped for SPIKE.)
-- **`/sig:status`** — read-only inspection of the current project: tier, current phase, completed phases, blockers, open questions, recommended next action.
-- **`/sig:resume`** — re-orientation briefing for a fresh session. Reads `PROJECT.md`, `PROFILE.md`, `STATE.md`, and the current phase's artifact, prints a concise summary, ends with "Ready to continue with `/sig:{phase}`?"
-- **`/sig:advise`** — the roadmap advisor. Reviews the project's own `.planning/` docs for the big picture — vision, current milestone, open Epics (on any branch), open bugs, the backlog, recent retrospectives, open questions — **proposes 3–5 priorities, and asks which one to work on.** Each priority cites the lines it rests on, and every citation is resolved against disk before the dated advisory (`.planning/BACKLOG-REVIEW-YYYY-MM-DD.md`) is written; a citation that does not resolve means no file. Your pick is recorded in that advisory, and it offers to start the work — nothing starts without a yes. Every live backlog row is listed in an unranked appendix, so nothing is silently passed over. Age is not an input. Not tier-gated.
-- **`/sig:add`** — capture a new idea or work item without breaking the current phase. Verbatim capture (no rewrites), atomic write, sensitive-data scrub, lock-protected. Not tier-gated. Capture defaults to the inbox, `.planning/ISSUES-INBOX.md` (or the older `FUTURE-IDEAS.md` if the repo still has it); `--question "…"` routes to [`.planning/OPEN-QUESTIONS.md`](.planning/OPEN-QUESTIONS.md), `--bug "…"` routes to `.planning/BUGS.md`, and `--milestone [N] "…"` routes to a `## Captured via /sig:add` holding section in a milestone file (current milestone when `N` is omitted, else `MILESTONE-N.md`). Run with no arguments to get a one-question prompt that files your answer to the inbox. Routing is the explicit flags or the default inbox — nothing in between; no automatic guessing. The first run in a repo shows a one-time, `gate_strictness`-modulated note that `.planning/` is git-tracked (so captures become permanent on commit); the capture stays instant regardless.
-- **`/sig:item`** — the work-item store (opt-in, `v0.1.43`; records since `M6.E13`). One record per thing — `.planning/work/items/00/SIG-412.json`, with its prose in `SIG-412.md` beside it — created at capture and **never moved, copied or deleted**. Its status is worked out from the events on the record (triaged, started, closed, …), and a `fixed` close reads *closing* until its commit is on `main`. The old lists (`BUGS.md`, `BACKLOG.md`, the inbox, `OPEN-QUESTIONS.md`) are generated views, and the hook blocks hand edits to them and to the records. Actions: `new`, `triage`, `move`, `close`, `reopen`, `edit`, `show`, `list`. **Off unless `.planning/work/WORK.md` exists** — projects that haven't switched see no change; move an existing project over with `/sig:docs-migrate --work-store` (`v0.1.50`). With the store on, `/sig:add` writes an item instead of appending to a list.
-- **`/sig:docs-migrate`** — auto-sensing memory/doc migration for a bloated or old-layout `.planning/`. **Relocate-never-delete, dry-run by default, git-reversible, idempotent.** Senses frontmatter-prose, an oversized `STATE.md` body, and **closed-unit scaffolding — Epic-named or not** (a unit that is not the current one and has a passing verdict; a retrospective alone no longer counts, and nothing is archived when `STATE.md` cannot be read — `v0.1.50`), and (on explicit confirm) reorganizes — including the v2→v3 doc-layout transition (capture-inbox rename, `BACKLOG.md` create, closed-milestone `DECISIONS.md` eviction behind resolvable anchors) — then stamps `docs_layout_version`. **`--work-store [--key KEY]`** moves a project's hand-kept lists onto the work store: every item renumbered with its old ID kept, originals archived byte-for-byte, and entries that look finished — plain wording plus a reference found on the default branch — *proposed* for one yes, never closed on their own. An out-of-date project is prompted to run it by a fail-open banner on `/sig:resume` / `/sig:status` / SessionStart. Not tier-gated.
-- **`/sig:docs-index`** — regenerate `.planning/INDEX.md` (the documentation map) from disk. Mechanical rows (path · growth-policy, two-tier Live/Cold) regenerate; hand-curated one-line notes survive by key (file path or Epic ID). Idempotent — a no-op run produces no diff. The Signal-native successor to external doc-reconcile tooling; runs automatically at `/sig:ship`. Not tier-gated.
-
-**Epic mode (optional).** For larger projects, Signal can run the work as a series of **Epics** instead of one linear pass. Pass `--epic <name>` to `/sig:discuss` or `/sig:new-project` to open an Epic: commands then write Epic-scoped artifacts (`{EpicID}-*.md`), track the active Epic in `STATE.md`, and let each Epic carry its own tier (a spike inside a production project can honestly run at SKETCH — `/sig:status` and `/sig:resume` surface the override so it's never silent). Without `--epic`, projects run in **linear mode** exactly as described above — Epic mode is fully additive and opt-in, with no migration. See [`references/epic-native-flow.md`](./plugin/references/epic-native-flow.md).
+A feature that adds a call adds a line here. `node tools/audit-network-calls.js` scans Signal's source under `plugin/` and `tools/` for network code and prints each call it finds; exit 0 means every call it **recognised** is listed here. It is a text search, not a proof.
 
 ## Open Source Origins
 
-Signal is a synthesis of patterns from many other people's work. The projects below shaped Signal's architecture directly — through code ported, ideas borrowed, or examples studied. Listed with thanks to their maintainers; their work is what made Signal possible.
+Signal began as a synthesis of other people's work, and parts of it are still built from them. Listed with thanks to their maintainers. [`docs/vs.md`](./docs/vs.md) says when to use Signal and when to use one of these, or plain Claude Code, instead.
 
-**Not sure when to reach for Signal versus one of these directly?** See [`docs/vs.md`](./docs/vs.md) — an honest, toolbox-framed guide to which tool fits which job.
+- **[GSD (Get Shit Done)](https://github.com/gsd-build/get-shit-done):** execution orchestration and file-based `.planning/` state. Ported in v1.
+- **[Agent Skills](https://github.com/addyosmani/agent-skills) (Addy Osmani):** on-demand skills, specialist agents, anti-rationalization tables. Ported in v1.
+- **[superpowers](https://github.com/obra/superpowers) (obra), [planning-with-files](https://github.com/OthmanAdi/planning-with-files) (OthmanAdi), [compound-engineering](https://github.com/everyinc/compound-engineering) (Every Inc), [gstack](https://github.com/garrytan/gstack) (Garry Tan), [pm-skills](https://github.com/phuryn/pm-skills) (phuryn), [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) (Yeachan-Heo), [GSD Skill Creator](https://github.com/Tibsfox/gsd-skill-creator) (Tibsfox):** patterns studied or borrowed.
 
-### Directly ported (v1)
-
-- **[GSD (Get Shit Done)](https://github.com/gsd-build/get-shit-done)** — execution orchestration: wave-based parallel execution, 19 specialized agents, context monitoring, file-based `.planning/` state management, CLI tools layer.
-- **[Agent Skills](https://github.com/addyosmani/agent-skills) (Addy Osmani)** — quality enforcement: 21 on-demand skills, 3 specialist agents (code-reviewer, security-auditor, codebase-analyst), anti-rationalization tables, phase gates.
-
-### Inspiration for v2
-
-- **[gstack](https://github.com/garrytan/gstack) (Garry Tan)** — 15-phase security audit, retro + learn memory loop, office-hours reframing.
-- **[pm-skills](https://github.com/phuryn/pm-skills) (phuryn)** — upstream ideation / validation / strategy phases.
-- **[superpowers](https://github.com/obra/superpowers) (Jesse Vincent / obra)** — harder TDD, systematic-debugging, `<HARD-GATE>` mechanism.
-- **[compound-engineering](https://github.com/everyinc/compound-engineering) (Every Inc)** — post-ship Compound memory phase, multi-lens review panel.
-
-### Patterns borrowed (without full ports)
-
-- **[planning-with-files](https://github.com/OthmanAdi/planning-with-files) (OthmanAdi)** — hook-driven context discipline.
-- **[oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) (Yeachan-Heo)** — deep-interview spec-rigor gate, consensus planning.
-
-### Bridge references
-
-- **[GSD Skill Creator](https://github.com/Tibsfox/gsd-skill-creator) (Tibsfox)** — bridge reference for skill-creation patterns.
-
-### Signal's own contribution
-
-The Phase 0 calibration router (`/sig:calibrate` + `/sig:escalate`) and `PROFILE.md` schema are not from any source repo — Signal is the first plugin in this ecosystem to address the right-sized-rigor problem at the workflow-routing layer rather than at individual command level. Every downstream phase command reads `PROFILE.md` as its first action; that contract is what makes the calibration meaningful instead of decorative.
-
-See [`LICENSES.md`](LICENSES.md) for full MIT license texts of the directly-ported (v1) source projects. v2 license texts will be added when code is actually ported, not speculatively.
+See [`LICENSES.md`](LICENSES.md) for the MIT license texts of the ported projects.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [`LICENSE`](LICENSE).
 
 ## Security
 
-Found a vulnerability? See [`SECURITY.md`](./SECURITY.md) — preferred channel is a private GitHub advisory; email backup available.
+Found a vulnerability? See [`SECURITY.md`](./SECURITY.md). The preferred channel is a private GitHub advisory; email backup available.
