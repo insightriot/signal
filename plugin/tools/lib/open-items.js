@@ -264,6 +264,16 @@ const LIMIT_RE =
   /\b(?:known limits?|limitations?|limits?:|not (?:yet )?(?:built|tried|tested|handled|supported|covered|remembered|done|wired|shown)|haven'?t (?:tried|tested|built|run)|hasn'?t been|still open|follow-?ups?|out of scope|left (?:out|open|for later)|later work|known (?:issues?|gaps?)|gaps?:|todo\b)/i;
 const LABEL_RE = /^\s*(?:#+\s*)?\**\s*(?:known limits?|limitations?|limits|what(?:'s| is) (?:left|not done)|left open|follow-?ups?|gaps|not done)\b[^:.]{0,60}(?::\**|\**:)?\s*$/i;
 const BULLET_RE = /^\s*(?:[-*•]|\d+[.)])\s+/;
+/**
+ * A sentence that says there is nothing to file: "Follow-ups: none", "I found no limits". Each one
+ * sent a finished build back in real sprint runs. Checked per sentence, so a real limit in the same
+ * line is still caught.
+ */
+const NONE_RE =
+  /\b(?:no|none|nothing|zero)\b[^.;:]{0,40}\b(?:limits?|limitations?|follow-?ups?|gaps?|left (?:out|open))\b|\b(?:limits?|limitations?|follow-?ups?|gaps?)\b[^.;:]{0,30}:\s*(?:none|nothing|n\/a)\b|^(?:none|nothing)\b/i;
+const sentencesOf = (line) => line.replace(/[*_`]/g, '').split(/(?<=[.;!?])\s+|,\s*but\s+/);
+const namesLimit = (line) => sentencesOf(line).some((x) => LIMIT_RE.test(x) && !NONE_RE.test(x.trim()));
+const saysNone = (line) => sentencesOf(line).every((x) => !x.trim() || NONE_RE.test(x.trim()));
 
 /** The lines of the final message that name a limit: lines that match, and bullets under a limits label. */
 export function limitLines(message) {
@@ -279,7 +289,8 @@ export function limitLines(message) {
       under = true;
       continue;
     }
-    if ((under && BULLET_RE.test(raw)) || LIMIT_RE.test(line)) out.push(line.replace(BULLET_RE, '').slice(0, 200));
+    const text = line.replace(BULLET_RE, '');
+    if ((under && BULLET_RE.test(raw) && !saysNone(text)) || namesLimit(line)) out.push(text.slice(0, 200));
     else if (!BULLET_RE.test(raw)) under = false;
   }
   return [...new Set(out)];
@@ -293,7 +304,12 @@ export function limitLines(message) {
  * (`items`) is that item, already filed, not a new limit.
  */
 export function checkFiled({ message, before, after, targetTitle, items = [] }) {
-  const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)));
+  // A line naming another entry that was already open ("Add a subtract function: left out, because it
+  // is its own item") is that entry, already filed. The entry being built is not: its limits are new.
+  const openTitles = parseEntries(before)
+    .filter((e) => !e.done && e.level >= 3 && norm(e.title) !== norm(targetTitle ?? '') && norm(e.title).split(' ').length >= 2)
+    .map((e) => norm(e.title));
+  const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)) && !openTitles.some((t) => norm(l).includes(t)));
   if (limits.length === 0) return { ok: true, limits };
   const key = (e) => norm(e.title);
   const had = new Set(parseEntries(before).filter((e) => !e.done).map(key));
