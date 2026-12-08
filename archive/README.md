@@ -7,8 +7,10 @@ Files here were taken out of Signal on purpose during the 2026-10-26 course corr
   done; each either comes back (moved into `plugin/commands/` by a PR that says why) or stays here.
 - `tests/` — tests whose only subject was an archived command or doc, or the old wording of a
   rewritten one. They do not run.
-- `plugin/tools/lib/` and `tools/` — library modules that nothing shipped loads any more, and the
-  maintainer scripts that only fed them (step 3 of `.planning/SLIM-SIGNAL.md`, 2026-12-06).
+- `plugin/tools/lib/`, `plugin/references/` and `tools/` — library modules that nothing shipped
+  loads any more, and the maintainer scripts that only fed them (step 3 of `.planning/SLIM-SIGNAL.md`,
+  2026-12-06). This includes the whole adherence harness; its log is
+  `.planning/archive/ADHERENCE-LOG.md`.
 - `docs/` — the launch post, demo script and tester brief written for the calibration-and-phases
   product (archived 2026-12-06, when the README moved to `/sig:build`).
 
