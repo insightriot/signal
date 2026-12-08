@@ -501,7 +501,7 @@
      ██ ██ ██    ██ ██  ████ ██   ██ ██
 ███████ ██  ██████  ██   ███ ██   ██ ███████</pre>
 <p class="tagline">Open problems read before a build, limits filed after it.</p>
-<p class="meta">Map &middot; v0.1.55 &middot; <a href="../commands/">commands/</a> &middot; <a href="../.planning/PROJECT.md">PROJECT.md § Vocabulary</a> &middot; <a href="../references/tier-definitions.md">tier-definitions.md</a></p>
+<p class="meta">Map &middot; v0.1.56 &middot; <a href="../commands/">commands/</a> &middot; <a href="../.planning/PROJECT.md">PROJECT.md § Vocabulary</a> &middot; <a href="../references/tier-definitions.md">tier-definitions.md</a></p>
 </header>
 <p class="meta" style="border-left:3px solid var(--accent);padding:10px 14px;margin:18px 0;"><strong>This map lists everything that ships, including the frozen parts.</strong> Signal's core is now <code>/sig:build</code>: see the <a href="https://github.com/InsightRiot/signal/blob/main/README.md">README</a>. Calibration, the tiers and the six-phase workflow below still ship for one project in production, but are frozen and due to be archived.</p>
 
@@ -718,6 +718,12 @@ const COMMANDS = [
         name: '/sig:build',
         tags: ['not phase-gated'],
         summary: 'Build one item from .planning/BACKLOG.md: shows the open problems beside it, sizes it with you, builds it with a test per check, and marks it done with what was built and why. At the end it checks that every limit named was filed as an open item.',
+        flags: [],
+      },
+      {
+        name: '/sig:sprint',
+        tags: ['not phase-gated'],
+        summary: 'Size several backlog items with you in one sitting, then hand you a command that builds them one after another, unattended, each in a fresh /sig:build session. An item is kept only with a Built: line, everything committed and the tests passing; otherwise it is retried twice, then stopped. Runs on its own branch; the script never pushes or merges, and tells each session not to. The run command takes --budget-usd, --minutes and --max-items caps.',
         flags: [],
       },
     ],

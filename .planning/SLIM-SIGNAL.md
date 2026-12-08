@@ -226,6 +226,11 @@ picked through `/sig:build` on 2026-11-18; no item has closed with a `Built:` li
    - **A sprint:** size several backlog items with the person in one sitting, then build them in a
      row unattended, each ending in passing tests and a `Built:` line. This is what Brett was waiting
      for. The Stop hook and the commit hook from 2026-11-03 are the starting point. Unmeasured.
+     *Sized 2026-12-08, Brett picked "Deeper":* `/sig:sprint` sizes the items; the script
+     `plugin/tools/lib/sprint.js` builds them on a `sprint/<date>` branch, keeps an item only with a
+     `Built:` line, a clean commit and passing tests it runs itself, retries twice, then stops it. It
+     also runs the end-of-build check itself, carries on after an interruption, and prints time and
+     cost per item. Not built: opening the pull request, and sprints as GitHub milestones.
    - `/sig:add` captures straight into the backlog.
    - A codebase page generated from the code (the `/sig:init` scanners), not written freehand.
    - One "where we are" page in place of `/sig:status` and `/sig:resume`.

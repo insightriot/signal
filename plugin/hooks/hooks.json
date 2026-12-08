@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""
           }
         ]
       },
@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/warn-dirty-execute.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/warn-dirty-execute.js\""
           }
         ]
       },
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/warn-layout-drift.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/warn-layout-drift.js\""
           }
         ]
       },
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/warn-stale-plugin-binding.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/warn-stale-plugin-binding.js\""
           }
         ]
       }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/check-state-write.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/check-state-write.js\""
           }
         ]
       },
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/check-commit-test-run.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/check-commit-test-run.js\""
           }
         ]
       }
@@ -61,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/record-ask.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-ask.js\""
           }
         ]
       }
@@ -71,7 +71,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/keep-executing.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/keep-executing.js\""
           }
         ]
       },
@@ -79,7 +79,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/check-limits-filed.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/check-limits-filed.js\""
           }
         ]
       }
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/hooks/show-open-items.js"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/show-open-items.js\""
           }
         ]
       }

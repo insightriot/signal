@@ -6,6 +6,29 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.56] — 2026-12-08 — `/sig:sprint`: several items, built unattended
+
+### What you can now do
+
+`/sig:sprint` sizes several backlog items with you in one sitting and builds nothing. It ends with
+one command to run in a terminal, which builds the items one after another, unattended, on a new
+`sprint/<date>` branch. Each item runs in a fresh Claude Code session through `/sig:build`, in the
+`auto` permission mode. An item is kept only if it is marked done with a `Built:` line, everything is
+committed, and the project's tests pass when the script runs them itself. Otherwise the attempt is
+thrown away and retried, twice, and then the item gets a `Stopped:` line saying why. The end-of-build
+check runs on every item. The script refuses to start with uncommitted changes or failing tests. It
+never pushes or merges, tells each session not to, and fails an attempt whose session leaves the
+sprint branch. It prints each item's time, cost and commit at the end. `--budget-usd`, `--minutes`
+and `--max-items` cap what it spends. If it is interrupted, running it again carries on; work the
+unfinished item left behind is thrown away only with `--discard-interrupted`.
+
+### Fixed
+
+- Hooks failed to start when the plugin's folder path contained a space, and Claude Code carried on
+  without them, so the end-of-build check silently did not run. `hooks.json` now quotes the path.
+
+---
+
 ## [0.1.55] — 2026-11-16 — `/sig:build`: build one backlog item, with the checks before and after
 
 ### What you can now do

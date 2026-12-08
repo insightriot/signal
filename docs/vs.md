@@ -32,6 +32,10 @@ the next one. `/sig:build`:
 - checks at the end that every limit the agent named was filed as an item, and sends it back once if
   not.
 
+`/sig:sprint` does the sizing for several items in one sitting, then builds them one after another
+with nobody watching, each through `/sig:build`, keeping each only when its tests pass. It is new and
+has not yet had its real-use check on the test project.
+
 Those are hooks, so they run whether or not the agent remembers to. In the test runs, every build with them
 filed its limits as items (none did without them), and builds acted on more of the open items, though
 not reliably all of them. See the [README](../README.md#what-sigbuild-does)
