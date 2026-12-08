@@ -151,6 +151,24 @@ describe('a sprint', () => {
     expect(r.text).toMatch(/2 built, 0 stopped/);
   });
 
+  it('tells every session to stay on the sprint branch and not push', () => {
+    sprint('build,build');
+    for (const c of calls()) expect(c.argv[c.argv.indexOf('--append-system-prompt') + 1]).toMatch(/Stay on the branch sprint\/\S+ .*Do not push, open a pull request or merge\./);
+  });
+
+  it('fails an attempt whose session left the sprint branch, and goes back to it before undoing', () => {
+    const r = sprint('wander', { retries: 0, maxItems: 1 });
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*left the sprint branch \(it ended on elsewhere\)/);
+    expect(git('branch', '--show-current').stdout.trim()).toMatch(/^sprint\//);
+    expect(git('log', '-1', '--format=%s', 'elsewhere').stdout.trim()).toBe('Build Alpha elsewhere'); // the other branch is left alone
+    expect(backlog()).toMatch(/Stopped: .*left the sprint branch \(it ended on elsewhere\)$/m);
+  });
+
+  it('names the tool calls Claude Code refused when an attempt fails', () => {
+    const r = sprint('denied', { retries: 0, maxItems: 1 });
+    expect(r.text).toMatch(/committed nothing \(Claude Code also refused 2 tool calls under the auto permission mode: Bash\)/);
+  });
+
   it('throws a failed attempt away and retries, telling the new session why', () => {
     const r = sprint('broken,build,build');
     expect(r.ok).toBe(true);
@@ -165,7 +183,7 @@ describe('a sprint', () => {
     expect(r.ok).toBe(true);
     expect(r.text).toMatch(/STOPPED Alpha \(2 attempts/);
     expect(r.text).toMatch(/BUILT {3}Beta/);
-    expect(backlog()).toMatch(/### Alpha\n[\s\S]*Stopped: \d{4}-\d{2}-\d{2}, by the sprint after 2 attempts\. Nothing from them was kept\. The last one failed because the tests fail/);
+    expect(backlog()).toMatch(/### Alpha\n[\s\S]*Stopped: \d{4}-\d{2}-\d{2}, by the sprint after 2 attempts\. Nothing from them was kept\. The last one failed because the tests fail \(`test ! -e broken`\)$/m);
     expect(git('status', '--porcelain').stdout).toBe('');
     expect(git('log', '-1', '--format=%s', 'HEAD~1').stdout.trim()).toBe('Sprint: stop "Alpha"');
   }, 20000);
@@ -280,14 +298,21 @@ describe('/sig:sprint (the sizing session)', () => {
   });
 
   it('start-build.js leaves no note for the check when the session id is empty', () => {
-    const before = new Set(readdirSync(tmpdir()).filter((f) => f.startsWith('signal-build-note-')));
-    const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'plugin', 'hooks', 'start-build.js'), 'Alpha'], {
-      cwd: root,
-      env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' },
-      encoding: 'utf8',
-    });
-    expect(r.stdout).toMatch(/Alpha/);
-    const after = readdirSync(tmpdir()).filter((f) => f.startsWith('signal-build-note-') && !before.has(f));
-    expect(after).toEqual([]);
+    // Its own temp folder, so another test writing a note at the same moment cannot interfere.
+    const tmp = mkdtempSync(join(tmpdir(), 'sprint-notes-'));
+    try {
+      const run = (id) =>
+        spawnSync(process.execPath, [join(import.meta.dirname, '..', 'plugin', 'hooks', 'start-build.js'), 'Alpha'], {
+          cwd: root,
+          env: { ...process.env, TMPDIR: tmp, CLAUDE_CODE_SESSION_ID: id },
+          encoding: 'utf8',
+        });
+      expect(run('').stdout).toMatch(/Alpha/);
+      expect(readdirSync(tmp)).toEqual([]);
+      run('some-session'); // the control: with an id, a note is written
+      expect(readdirSync(tmp).filter((f) => f.startsWith('signal-build-note-'))).toHaveLength(1);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

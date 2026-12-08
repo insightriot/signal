@@ -69,6 +69,14 @@ else if (action === 'filelimit') {
   commit(`Build ${title}`);
   rmSync(notePath(argv[argv.indexOf('--session-id') + 1], findRecordsRoot(process.cwd())), { force: true });
   message = 'Built it.\n\nKnown limits: unicode input is not handled yet.';
+} else if (action === 'wander') {
+  // Ignores the instruction to stay on the sprint branch.
+  git('switch', '-q', '-c', 'elsewhere');
+  build();
+  commit(`Build ${title} elsewhere`);
+} else if (action === 'denied') {
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Could not run the tests.', session_id: `s-${calls}`, total_cost_usd: 0.1, duration_ms: 1000, permission_denials: [{ tool_name: 'Bash' }, { tool_name: 'Bash' }] }));
+  process.exit(0);
 } else if (action === 'repeat') {
   message = 'Known limits: unicode input is not handled yet.';
 } else if (action === 'error') {

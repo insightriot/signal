@@ -41,7 +41,7 @@ node "<folder>/tools/lib/sprint.js" "<title 1>" "<title 2>"
 Tell them, in these words or plainer:
 
 - Run it in a terminal in the project folder, not inside Claude Code: it starts its own sessions.
-- It makes a new branch, `sprint/<date>`, and never pushes or merges.
+- It makes a new branch, `sprint/<date>`. It never pushes or merges, and tells each session not to.
 - Each item gets a fresh Claude Code session running `/sig:build`, in the `auto` permission mode.
   The item is kept only if it is marked done with a `Built:` line, everything is committed, and the
   project's tests pass when the script runs them. Otherwise that attempt is thrown away and retried,

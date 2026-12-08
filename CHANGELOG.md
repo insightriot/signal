@@ -16,9 +16,11 @@ one command to run in a terminal, which builds the items one after another, unat
 `auto` permission mode. An item is kept only if it is marked done with a `Built:` line, everything is
 committed, and the project's tests pass when the script runs them itself. Otherwise the attempt is
 thrown away and retried, twice, and then the item gets a `Stopped:` line saying why. The end-of-build
-check runs on every item. The script refuses to start with uncommitted changes or failing tests,
-never pushes or merges, and prints each item's time, cost and commit at the end. `--budget-usd`,
-`--minutes` and `--max-items` cap what it spends.
+check runs on every item. The script refuses to start with uncommitted changes or failing tests. It
+never pushes or merges, tells each session not to, and fails an attempt whose session leaves the
+sprint branch. It prints each item's time, cost and commit at the end. `--budget-usd`, `--minutes`
+and `--max-items` cap what it spends. If it is interrupted, running it again carries on; work the
+unfinished item left behind is thrown away only with `--discard-interrupted`.
 
 ### Fixed
 

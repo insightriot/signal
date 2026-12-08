@@ -723,7 +723,7 @@ const COMMANDS = [
       {
         name: '/sig:sprint',
         tags: ['not phase-gated'],
-        summary: 'Size several backlog items with you in one sitting, then hand you a command that builds them one after another, unattended, each in a fresh /sig:build session. An item is kept only with a Built: line, everything committed and the tests passing; otherwise it is retried twice, then stopped. Runs on its own branch; never pushes or merges. The run command takes --budget-usd, --minutes and --max-items caps.',
+        summary: 'Size several backlog items with you in one sitting, then hand you a command that builds them one after another, unattended, each in a fresh /sig:build session. An item is kept only with a Built: line, everything committed and the tests passing; otherwise it is retried twice, then stopped. Runs on its own branch; the script never pushes or merges, and tells each session not to. The run command takes --budget-usd, --minutes and --max-items caps.',
         flags: [],
       },
     ],

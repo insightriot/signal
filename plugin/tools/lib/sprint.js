@@ -145,6 +145,7 @@ function runClaude(cfg, root, args) {
     message: typeof out.result === 'string' ? out.result : '',
     costUsd: typeof out.total_cost_usd === 'number' ? out.total_cost_usd : 0,
     durationMs: typeof out.duration_ms === 'number' ? out.duration_ms : 0,
+    denied: Array.isArray(out.permission_denials) ? out.permission_denials.map((d) => d?.tool_name ?? 'a tool') : [],
     problem: out.is_error ? `the session ended in an error (${out.subtype ?? 'unknown'})` : null,
   };
 }
@@ -204,7 +205,11 @@ function buildItem(cfg, root, entry, n, total, say) {
     const sessionId = randomUUID();
     startBuild(root, sessionId, findEntry(readOr(backlogPath(root)), title));
     const args = ['-p', `/sig:build ${title}`, '--session-id', sessionId];
-    if (reason) args.push('--append-system-prompt', `This is a sprint: no person is watching. A previous attempt at this item was thrown away because ${reason}`);
+    args.push(
+      '--append-system-prompt',
+      `This is a sprint run by Signal: no person is watching. Stay on the branch ${cfg.branch} and commit your work there. Do not push, open a pull request or merge.` +
+        (reason ? ` A previous attempt at this item was thrown away because ${reason}` : ''),
+    );
     let run = runClaude(cfg, root, args);
     record.costUsd += run.costUsd ?? 0;
     record.durationMs += run.durationMs ?? 0;
@@ -225,7 +230,12 @@ function buildItem(cfg, root, entry, n, total, say) {
       } else if (objections) warning = `the end-of-build check objected:\n${objections}`;
     }
     rmSync(notePath(sessionId, root), { force: true });
-    reason = run.problem ?? judge(cfg, root, title, base);
+    // A session that left the sprint branch: go back, so the undo below can only touch this branch.
+    const on = git(root, 'branch', '--show-current').out;
+    if (on !== cfg.branch) git(root, 'switch', '-q', '-f', cfg.branch);
+    reason = run.problem ?? (on !== cfg.branch ? `the session left the sprint branch (it ended on ${on || 'a detached HEAD'})` : judge(cfg, root, title, base));
+    const denied = [...(run.denied ?? [])];
+    if (reason && denied.length) reason += ` (Claude Code also refused ${denied.length} tool call${denied.length === 1 ? '' : 's'} under the ${cfg.permissionMode} permission mode: ${[...new Set(denied)].join(', ')})`;
     appendFileSync(join(dir, 'log.jsonl'), JSON.stringify({ branch: cfg.branch, title, attempt, kept: !reason, reason, costUsd: run.costUsd ?? 0, at: new Date().toISOString() }) + '\n');
     if (!reason) {
       Object.assign(record, { outcome: 'built', commit: head(root).slice(0, 7), warning });
@@ -237,7 +247,7 @@ function buildItem(cfg, root, entry, n, total, say) {
   if (record.outcome === 'stopped') {
     record.reason = reason;
     const date = new Date().toISOString().slice(0, 10);
-    const why = reason.split('\n')[0].replace(/\s+$/, '');
+    const why = reason.split('\n')[0].replace(/[\s:]+$/, '');
     const md = addLineToItem(readOr(backlogPath(root)), title, `Stopped: ${date}, by the sprint after ${record.attempts} attempt${record.attempts === 1 ? '' : 's'}. Nothing from them was kept. The last one failed because ${why}`);
     if (md) {
       writeFileSync(backlogPath(root), md);
