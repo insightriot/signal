@@ -19,12 +19,13 @@
 // An attempt that fails is undone: `git reset --hard` to the commit the item started from, then
 // `git clean -fd` (never -x, so ignored files such as .env survive). That only ever happens on the
 // sprint's own branch, which the script creates, and only after it refused to start on a tree with
-// any change in it. After the last attempt the item gets a dated `Stopped:` line, committed.
+// any change in it (or was told --discard-interrupted, below). After the last attempt the item gets a dated `Stopped:` line, committed.
 //
-// A second run continues an interrupted one: the item that was running when it stopped starts again
-// from its own start commit, and items this sprint already built or stopped are skipped. What it needs
-// for that (the item running, its start commit, the log of attempts) lives inside .git, never in the
-// work tree. It never pushes and never merges.
+// A second run continues an interrupted one: items this sprint already built or stopped are skipped,
+// and the item that was running starts again from its own start commit. If anything sits on top of
+// that commit, it refuses until told --discard-interrupted, since that may be the person's own work.
+// What it needs for that (the item running, its start commit, the log of attempts) lives inside .git,
+// never in the work tree. It never pushes and never merges.
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -53,7 +54,9 @@ function git(root, ...args) {
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
 }
 
-const dirtyFiles = (root) => git(root, 'status', '--porcelain', '--untracked-files=all').out.split('\n').filter(Boolean);
+/** `git status --porcelain` lines, untrimmed: the first two columns are the state, the path starts at the fourth. */
+const dirtyFiles = (root) =>
+  (spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root, env: gitEnv(root), encoding: 'utf8' }).stdout ?? '').split('\n').filter(Boolean);
 const head = (root) => git(root, 'rev-parse', '--verify', '-q', 'HEAD').out || null;
 const backlogPath = (root) => join(root, '.planning', 'BACKLOG.md');
 const findEntry = (md, title) => parseEntries(md).find((e) => e.level >= 3 && e.title.toLowerCase() === title.toLowerCase());
@@ -172,7 +175,9 @@ function judge(cfg, root, title, base) {
   const e = findEntry(readOr(backlogPath(root)), title);
   if (!e) return 'the item is no longer in BACKLOG.md under the same title';
   if (!e.done || !BUILT_RE.test(e.body)) {
-    const stopped = e.body.split('\n').find((l) => STOPPED_RE.test(l));
+    // Only a Stopped: line this session wrote; an item named again after an earlier stop keeps its old one.
+    const old = new Set((findEntry(git(root, 'show', `${base}:.planning/BACKLOG.md`).out, title)?.body ?? '').split('\n'));
+    const stopped = e.body.split('\n').find((l) => STOPPED_RE.test(l) && !old.has(l));
     return stopped ? `the session stopped it: ${stopped.trim()}` : 'the item is not marked done with a `Built:` line';
   }
   const t = runTestsOnce(cfg, root);
@@ -276,7 +281,9 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
   const branchNow = git(root, 'branch', '--show-current').out;
   if (!branchNow) return { ok: false, text: 'The project is not on a branch (detached HEAD). Check out a branch first.' };
 
-  // An interrupted run: start its item again from that item's start commit.
+  // An interrupted run: its item starts again from that item's start commit. Whatever is on top of
+  // that commit may be the interrupted session's half-done work or the person's own, and the script
+  // cannot tell them apart, so it throws it away only when told to.
   const currentPath = join(stateDir(root), 'current.json');
   if (existsSync(currentPath)) {
     let cur = null;
@@ -285,9 +292,20 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
     } catch {
       /* unreadable: treat as absent */
     }
-    if (cur && cur.branch === branchNow && branchNow.startsWith('sprint/') && cur.base) {
+    if (cur && cur.branch === branchNow && branchNow.startsWith('sprint/') && cur.base && git(root, 'merge-base', '--is-ancestor', cur.base, 'HEAD').ok) {
+      const commits = git(root, 'log', '--oneline', `${cur.base}..HEAD`).out.split('\n').filter(Boolean);
+      const changed = dirtyFiles(root);
+      if ((commits.length || changed.length) && !cfg.discardInterrupted)
+        return {
+          ok: false,
+          text:
+            `The sprint was interrupted while building "${cur.title}". On top of the commit it started from (${cur.base.slice(0, 7)}) there is:\n` +
+            [...commits.map((c) => `commit ${c}`), ...changed].slice(0, 15).join('\n') +
+            '\nIf that is the unfinished attempt, run the same command again with --discard-interrupted to throw it away and carry on. ' +
+            'If any of it is yours, move it to another branch or stash it first.',
+        };
+      if (commits.length || changed.length) undo(root, cur.base);
       say(`Continuing the sprint on ${branchNow}: "${cur.title}" was interrupted and starts again from ${cur.base.slice(0, 7)}.`);
-      undo(root, cur.base);
     }
     rmSync(currentPath, { force: true });
   }
@@ -340,7 +358,8 @@ const USAGE = `usage: node sprint.js [options] ["<item title>" ...]
   --minutes <n>          stop a session after this many minutes (default ${DEFAULTS.minutes})
   --budget-usd <amount>  stop a session after it spends this much (default: no limit)
   --test "<cmd>"         the command that runs the tests (default: found from the project)
-  --permission-mode <m>  Claude Code permission mode for the sessions (default ${DEFAULTS.permissionMode})`;
+  --permission-mode <m>  Claude Code permission mode for the sessions (default ${DEFAULTS.permissionMode})
+  --discard-interrupted  throw away the unfinished work of an interrupted run and carry on`;
 
 /** @returns {object|string} options, or a usage error */
 export function parseArgs(argv) {
@@ -349,6 +368,10 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') return USAGE;
+    if (a === '--discard-interrupted') {
+      o.discardInterrupted = true;
+      continue;
+    }
     if (a in num) {
       const n = Number(argv[++i]);
       if (!Number.isFinite(n) || n < 0) return `${a} needs a number.\n${USAGE}`;

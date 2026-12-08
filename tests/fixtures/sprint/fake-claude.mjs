@@ -49,7 +49,14 @@ const commit = (msg) => {
 let message = 'Built it.';
 if (action === 'build') (build(), commit(`Build ${title}`));
 else if (action === 'broken') (build(), writeFileSync('broken', 'x\n'), commit(`Build ${title} (broken)`), (message = 'Built it. It touches `broken` too.'));
-else if (action === 'dirty') (build(), commit(`Build ${title}`), writeFileSync('leftover.txt', 'x\n'), (message = 'Built it, and wrote `leftover.txt`.'));
+else if (action === 'dirty') {
+  build();
+  commit(`Build ${title}`);
+  writeFileSync('leftover.txt', 'x\n');
+  // An unstaged edit to a tracked file: `git status --porcelain` starts its line with a space.
+  message = 'Built it, and wrote `leftover.txt`.';
+  if (process.env.SPRINT_FAKE_EDIT) (writeFileSync(process.env.SPRINT_FAKE_EDIT, 'edited\n'), (message += ` Also edited \`${process.env.SPRINT_FAKE_EDIT}\`.`));
+}
 else if (action === 'nodone') (mkdirSync('src', { recursive: true }), writeFileSync(join('src', `${slug}.txt`), 'x\n'), commit('code only'));
 else if (action === 'limit') (build(), commit(`Build ${title}`), (message = 'Built it.\n\nKnown limits: unicode input is not handled yet.'));
 else if (action === 'filelimit') {

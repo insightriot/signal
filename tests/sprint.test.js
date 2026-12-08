@@ -178,6 +178,27 @@ describe('a sprint', () => {
     expect(readFileSync(join(root, '.env'), 'utf8')).toBe('SECRET=keep-me\n');
   });
 
+  it('names the first uncommitted file whole, even when its change is unstaged', () => {
+    writeFileSync(join(root, 'tracked.txt'), 'a\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'tracked');
+    process.env.SPRINT_FAKE_EDIT = 'tracked.txt';
+    try {
+      const r = sprint('dirty', { retries: 0, maxItems: 1 });
+      expect(r.text).toMatch(/uncommitted changes \(tracked\.txt, leftover\.txt\)/);
+    } finally {
+      delete process.env.SPRINT_FAKE_EDIT;
+    }
+  });
+
+  it('does not quote an old Stopped: line as the reason when an item stopped before is run again', () => {
+    writeFileSync(join(root, '.planning', 'BACKLOG.md'), addLineToItem(BACKLOG, 'Alpha', 'Stopped: 2026-01-01, by the sprint. Old reason.'));
+    git('commit', '-qam', 'stopped before');
+    const r = sprint('nodone', { retries: 0, titles: ['Alpha'] });
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*not marked done with a `Built:` line/);
+    expect(r.text).not.toMatch(/Old reason/);
+  });
+
   it('does not keep an item that was not marked done with a Built: line', () => {
     const r = sprint('nodone', { retries: 0, maxItems: 1 });
     expect(r.text).toMatch(/STOPPED Alpha[\s\S]*not marked done with a `Built:` line/);
@@ -232,7 +253,14 @@ describe('a sprint', () => {
     const state = git('rev-parse', '--git-path', 'signal-sprint').stdout.trim();
     writeFileSync(join(root, state, 'current.json'), JSON.stringify({ branch, title: 'Beta', base }));
 
-    const r = sprint('build,build');
+    const refused = sprint('build,build');
+    expect(refused.ok).toBe(false);
+    expect(refused.text).toMatch(/interrupted while building "Beta"[\s\S]*commit \w+ half of Beta[\s\S]*more\.txt[\s\S]*--discard-interrupted/);
+    expect(existsSync(join(root, 'half.txt'))).toBe(true); // nothing thrown away without being told
+    expect(existsSync(join(root, 'more.txt'))).toBe(true);
+    expect(calls()).toEqual([]);
+
+    const r = sprint('build,build', { discardInterrupted: true });
     expect(r.said).toMatch(/"Beta" was interrupted and starts again/);
     expect(calls().map((c) => c.argv[1])).toEqual(['/sig:build Beta']); // Alpha, already built, is not run again
     expect(existsSync(join(root, 'half.txt'))).toBe(false);

@@ -48,5 +48,6 @@ Tell them, in these words or plainer:
   twice. After that the item gets a `Stopped:` line and the sprint moves on.
 - It spends money unattended. `--budget-usd <amount>` caps each session, `--minutes <n>` stops one
   that runs long (default 60), `--max-items <n>` caps the count.
-- If it is interrupted, running the same command again carries on where it stopped.
+- If it is interrupted, run the same command again. If the unfinished item left work behind, it lists
+  it and throws it away only when run with `--discard-interrupted`.
 - It ends by printing each item as built or stopped, with its time, cost and commit.
