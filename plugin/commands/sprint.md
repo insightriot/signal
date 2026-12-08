@@ -17,10 +17,11 @@ line, in file order, and ask the person which ones go in this sprint. Stop for t
 
 ## 2. Size each one
 
-For each item, in order, run:
+For each item, in order, run (the empty session id keeps the end-of-build check out of this
+session, which builds nothing):
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/hooks/start-build.js" "<full item title>"
+CLAUDE_CODE_SESSION_ID= node "${CLAUDE_PLUGIN_ROOT}/hooks/start-build.js" "<full item title>"
 ```
 
 Do what it prints for sizing: decide each open problem it shows, and write the sizes into the item.

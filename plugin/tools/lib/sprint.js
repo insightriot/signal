@@ -311,6 +311,10 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
 
   const t = runTestsOnce(cfg, root);
   if (!t.passed) return { ok: false, text: `The tests already fail before the sprint starts (\`${cfg.testCommand}\`). Fix them first, or every item would be thrown away:\n${t.tail}` };
+  const leftBehind = dirtyFiles(root);
+  if (leftBehind.length) {
+    return { ok: false, text: `Running the tests (\`${cfg.testCommand}\`) leaves files changed or new, so every attempt would be thrown away as uncommitted work. Add them to .gitignore, or make the tests clean up after themselves:\n${leftBehind.slice(0, 10).join('\n')}` };
+  }
 
   if (!branchNow.startsWith('sprint/')) {
     const day = new Date().toISOString().slice(0, 10);

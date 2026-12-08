@@ -3,7 +3,7 @@
 // does what a session would (edit, mark done, commit) according to SPRINT_FAKE.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -103,6 +103,14 @@ describe('refusing to start', () => {
     const r = sprint('build');
     expect(r.ok).toBe(false);
     expect(r.text).toMatch(/tests already fail/);
+    expect(calls()).toEqual([]);
+  });
+
+  it('refuses when running the tests leaves a file behind (and leaves it for the person to see)', () => {
+    const r = sprint('build', { testCommand: 'touch out.log' });
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/leaves files changed or new[\s\S]*out\.log/);
+    expect(existsSync(join(root, 'out.log'))).toBe(true);
     expect(calls()).toEqual([]);
   });
 
@@ -232,4 +240,26 @@ describe('a sprint', () => {
     expect(r.text).toMatch(/2 built, 0 stopped/);
     expect(git('branch', '--show-current').stdout.trim()).toBe(branch);
   }, 20000);
+});
+
+describe('/sig:sprint (the sizing session)', () => {
+  it('runs start-build.js with no session id, so the end-of-build check does not fire in a session that builds nothing', () => {
+    // A real sizing run (2026-12-08) was sent back over its own hand-over message, which buried the run command.
+    const md = readFileSync(join(import.meta.dirname, '..', 'plugin', 'commands', 'sprint.md'), 'utf8');
+    const calls = md.split('\n').filter((l) => l.includes('hooks/start-build.js'));
+    expect(calls.length).toBeGreaterThan(0);
+    for (const l of calls) expect(l).toMatch(/^CLAUDE_CODE_SESSION_ID= node /);
+  });
+
+  it('start-build.js leaves no note for the check when the session id is empty', () => {
+    const before = new Set(readdirSync(tmpdir()).filter((f) => f.startsWith('signal-build-note-')));
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'plugin', 'hooks', 'start-build.js'), 'Alpha'], {
+      cwd: root,
+      env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' },
+      encoding: 'utf8',
+    });
+    expect(r.stdout).toMatch(/Alpha/);
+    const after = readdirSync(tmpdir()).filter((f) => f.startsWith('signal-build-note-') && !before.has(f));
+    expect(after).toEqual([]);
+  });
 });
