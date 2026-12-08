@@ -16,4 +16,6 @@ Use the [installation walkthrough](docs/map/install/index.html) to install the p
 
 The [marketplace manifest](.claude-plugin/marketplace.json) points to [plugin/](plugin/). The [plugin manifest](plugin/.claude-plugin/plugin.json) identifies the shipped version. Commands, hooks, skills and their runtime code live inside that package. [Tests](tests/) and [maintainer tools](tools/) run from the repo root. See the [maintainer instructions](CLAUDE.md) before changing the package and the [command map](docs/map/index.html) to browse its components.
 
+The [before and after diagram](docs/signal-before-after.html) shows what the cut-down plan in [SLIM-SIGNAL.md](.planning/SLIM-SIGNAL.md) keeps, archives and adds.
+
 In the portfolio checkout, use the [master map](../../Knowledge/venture-context/MAP.md) to find the owner of shared material.
