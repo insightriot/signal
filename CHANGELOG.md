@@ -6,6 +6,17 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.57] — 2026-12-08 — No Node warning from the installed scripts
+
+### Fixed
+
+Signal's scripts no longer print a Node warning (`MODULE_TYPELESS_PACKAGE_JSON`) on every run. Only
+the `plugin/` folder is installed, and it did not say its scripts are modules, so Node looked further
+up. When a folder above the install had a `package.json` without a `"type"`, as a home folder often
+does, every hook and script printed the warning, the sprint script into the terminal and the
+end-of-build check into its message to the agent. `plugin/hooks/package.json` and
+`plugin/tools/package.json` now say so.
+
 ## [0.1.56] — 2026-12-08 — `/sig:sprint`: several items, built unattended
 
 ### What you can now do
