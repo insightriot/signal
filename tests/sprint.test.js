@@ -164,6 +164,48 @@ describe('a sprint', () => {
     expect(backlog()).toMatch(/Stopped: .*left the sprint branch \(it ended on elsewhere\)$/m);
   });
 
+  it('stops the whole sprint, undoing nothing, when it cannot get back to the sprint branch', () => {
+    const mainBefore = git('rev-parse', 'main').stdout.trim();
+    const r = sprint('vanish', { retries: 2 });
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/could not switch back, so it stopped the sprint without undoing anything/);
+    expect(calls()).toHaveLength(1); // no retry, no next item
+    expect(git('rev-parse', 'main').stdout.trim()).toBe(mainBefore);
+    expect(readFileSync(join(root, '.env'), 'utf8')).toBe('SECRET=keep-me\n');
+    const state = git('rev-parse', '--git-path', 'signal-sprint').stdout.trim();
+    expect(existsSync(join(root, state, 'current.json'))).toBe(true);
+  });
+
+  it('does not keep an attempt that rewrote the branch, and the undo brings the earlier item back', () => {
+    const r = sprint('build,rewind', { retries: 0 });
+    expect(r.text).toMatch(/STOPPED Beta[\s\S]*rewrote the branch's history/);
+    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
+  });
+
+  it('refuses to start elsewhere while a sprint is interrupted on another branch', () => {
+    sprint('build', { maxItems: 1 });
+    const branch = git('branch', '--show-current').stdout.trim();
+    const state = git('rev-parse', '--git-path', 'signal-sprint').stdout.trim();
+    writeFileSync(join(root, state, 'current.json'), JSON.stringify({ branch, title: 'Beta', base: git('rev-parse', 'HEAD').stdout.trim() }));
+    git('switch', '-q', 'main');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(new RegExp(`interrupted on branch ${branch.replace('/', '\\/')}, while building "Beta"`));
+    expect(existsSync(join(root, state, 'current.json'))).toBe(true);
+    expect(calls()).toEqual([]);
+  });
+
+  it('never throws away an item the log already kept, even if the run died before tidying up', () => {
+    sprint('build', { maxItems: 1 });
+    const branch = git('branch', '--show-current').stdout.trim();
+    const state = git('rev-parse', '--git-path', 'signal-sprint').stdout.trim();
+    // As if the run died after keeping Alpha but before removing current.json.
+    writeFileSync(join(root, state, 'current.json'), JSON.stringify({ branch, title: 'Alpha', base: git('rev-parse', 'HEAD~1').stdout.trim() }));
+    const r = sprint('build', { discardInterrupted: true });
+    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
+    expect(r.text).toMatch(/2 built/);
+  });
+
   it('names the tool calls Claude Code refused when an attempt fails', () => {
     const r = sprint('denied', { retries: 0, maxItems: 1 });
     expect(r.text).toMatch(/committed nothing \(Claude Code also refused 2 tool calls under the auto permission mode: Bash\)/);

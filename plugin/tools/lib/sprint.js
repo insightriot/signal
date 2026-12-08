@@ -19,7 +19,10 @@
 // An attempt that fails is undone: `git reset --hard` to the commit the item started from, then
 // `git clean -fd` (never -x, so ignored files such as .env survive). That only ever happens on the
 // sprint's own branch, which the script creates, and only after it refused to start on a tree with
-// any change in it (or was told --discard-interrupted, below). After the last attempt the item gets a dated `Stopped:` line, committed.
+// any change in it (or was told --discard-interrupted, below). After the last attempt the item gets a
+// dated `Stopped:` line, committed. An attempt whose session left the sprint branch or rewrote its
+// history is not kept; if the script cannot get back onto the sprint branch, it stops the whole sprint
+// and undoes nothing.
 //
 // A second run continues an interrupted one: items this sprint already built or stopped are skipped,
 // and the item that was running starts again from its own start commit. If anything sits on top of
@@ -55,8 +58,12 @@ function git(root, ...args) {
 }
 
 /** `git status --porcelain` lines, untrimmed: the first two columns are the state, the path starts at the fourth. */
-const dirtyFiles = (root) =>
-  (spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root, env: gitEnv(root), encoding: 'utf8' }).stdout ?? '').split('\n').filter(Boolean);
+/** A git status that fails reads as dirty, so nothing is ever thrown away on a guess. */
+function dirtyFiles(root) {
+  const r = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: root, env: gitEnv(root), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0 || r.error) return ['?? (git status failed, so the tree is treated as changed)'];
+  return (r.stdout ?? '').split('\n').filter(Boolean);
+}
 const head = (root) => git(root, 'rev-parse', '--verify', '-q', 'HEAD').out || null;
 const backlogPath = (root) => join(root, '.planning', 'BACKLOG.md');
 const findEntry = (md, title) => parseEntries(md).find((e) => e.level >= 3 && e.title.toLowerCase() === title.toLowerCase());
@@ -173,11 +180,12 @@ function judge(cfg, root, title, base) {
   const dirty = dirtyFiles(root);
   if (dirty.length) return `it left uncommitted changes (${dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${dirty.length > 5 ? ', …' : ''})`;
   if (head(root) === base) return 'it committed nothing';
+  if (!git(root, 'merge-base', '--is-ancestor', base, 'HEAD').ok) return "it rewrote the branch's history (the commit the item started from is no longer in it)";
   const e = findEntry(readOr(backlogPath(root)), title);
   if (!e) return 'the item is no longer in BACKLOG.md under the same title';
   if (!e.done || !BUILT_RE.test(e.body)) {
     // Only a Stopped: line this session wrote; an item named again after an earlier stop keeps its old one.
-    const old = new Set((findEntry(git(root, 'show', `${base}:.planning/BACKLOG.md`).out, title)?.body ?? '').split('\n'));
+    const old = new Set((findEntry(git(root, 'show', `${base}:./.planning/BACKLOG.md`).out, title)?.body ?? '').split('\n'));
     const stopped = e.body.split('\n').find((l) => STOPPED_RE.test(l) && !old.has(l));
     return stopped ? `the session stopped it: ${stopped.trim()}` : 'the item is not marked done with a `Built:` line';
   }
@@ -186,9 +194,11 @@ function judge(cfg, root, title, base) {
 }
 
 /** Throw away everything since `base`. Only ever called on the sprint branch. */
-function undo(root, base) {
+function undo(root, base, branch) {
+  if (git(root, 'branch', '--show-current').out !== branch) return false;
   git(root, 'reset', '--hard', '-q', base);
-  git(root, 'clean', '-fdq');
+  git(root, 'clean', '-fdq', '--', ':/');
+  return true;
 }
 
 /** Build one item, with retries. Returns its record for the summary. */
@@ -233,6 +243,12 @@ function buildItem(cfg, root, entry, n, total, say) {
     // A session that left the sprint branch: go back, so the undo below can only touch this branch.
     const on = git(root, 'branch', '--show-current').out;
     if (on !== cfg.branch) git(root, 'switch', '-q', '-f', cfg.branch);
+    if (git(root, 'branch', '--show-current').out !== cfg.branch) {
+      // Could not get back (the branch is gone, a rebase is half done…): touch nothing, keep current.json.
+      record.outcome = 'halted';
+      record.reason = `the session left the sprint branch ${cfg.branch} (it ended on ${on || 'a detached HEAD'}) and the script could not switch back, so it stopped the sprint without undoing anything`;
+      return record;
+    }
     reason = run.problem ?? (on !== cfg.branch ? `the session left the sprint branch (it ended on ${on || 'a detached HEAD'})` : judge(cfg, root, title, base));
     const denied = [...(run.denied ?? [])];
     if (reason && denied.length) reason += ` (Claude Code also refused ${denied.length} tool call${denied.length === 1 ? '' : 's'} under the ${cfg.permissionMode} permission mode: ${[...new Set(denied)].join(', ')})`;
@@ -242,7 +258,7 @@ function buildItem(cfg, root, entry, n, total, say) {
       break;
     }
     say(`[${n}/${total}] ${title}: attempt ${attempt} not kept: ${reason.split('\n')[0]}`);
-    undo(root, base);
+    undo(root, base, cfg.branch);
   }
   if (record.outcome === 'stopped') {
     record.reason = reason;
@@ -256,8 +272,8 @@ function buildItem(cfg, root, entry, n, total, say) {
       record.commit = head(root).slice(0, 7);
     }
   }
-  appendFileSync(join(dir, 'log.jsonl'), JSON.stringify({ branch: cfg.branch, title, final: record.outcome, record }) + '\n');
   rmSync(join(dir, 'current.json'), { force: true });
+  appendFileSync(join(dir, 'log.jsonl'), JSON.stringify({ branch: cfg.branch, title, final: record.outcome, record }) + '\n');
   return record;
 }
 
@@ -302,7 +318,19 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
     } catch {
       /* unreadable: treat as absent */
     }
-    if (cur && cur.branch === branchNow && branchNow.startsWith('sprint/') && cur.base && git(root, 'merge-base', '--is-ancestor', cur.base, 'HEAD').ok) {
+    const branchExists = cur?.branch && git(root, 'rev-parse', '--verify', '-q', `refs/heads/${cur.branch}`).ok;
+    const decided = cur && readLog(root).some((l) => l.branch === cur.branch && l.title === cur.title && (l.final || l.kept));
+    if (cur && branchExists && !decided && cur.branch !== branchNow)
+      return {
+        ok: false,
+        text: `A sprint was interrupted on branch ${cur.branch}, while building "${cur.title}". Switch to that branch and run the same command again to carry it on. To abandon it instead, delete ${currentPath}.`,
+      };
+    if (cur && branchExists && !decided && cur.base && !git(root, 'merge-base', '--is-ancestor', cur.base, 'HEAD').ok)
+      return {
+        ok: false,
+        text: `A sprint was interrupted while building "${cur.title}", and the commit it started from (${String(cur.base).slice(0, 7)}) is no longer in ${branchNow}. Check the branch by hand; to abandon the interrupted item, delete ${currentPath}.`,
+      };
+    if (cur && branchExists && !decided && cur.branch === branchNow && branchNow.startsWith('sprint/') && cur.base) {
       const commits = git(root, 'log', '--oneline', `${cur.base}..HEAD`).out.split('\n').filter(Boolean);
       const changed = dirtyFiles(root);
       if ((commits.length || changed.length) && !cfg.discardInterrupted)
@@ -314,7 +342,7 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
             '\nIf that is the unfinished attempt, run the same command again with --discard-interrupted to throw it away and carry on. ' +
             'If any of it is yours, move it to another branch or stash it first.',
         };
-      if (commits.length || changed.length) undo(root, cur.base);
+      if (commits.length || changed.length) undo(root, cur.base, branchNow);
       say(`Continuing the sprint on ${branchNow}: "${cur.title}" was interrupted and starts again from ${cur.base.slice(0, 7)}.`);
     }
     rmSync(currentPath, { force: true });
@@ -357,7 +385,10 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
     cfg.branch = name;
   } else cfg.branch = branchNow;
 
-  run.forEach((e, i) => buildItem(cfg, root, e, i + 1, run.length, say));
+  for (const [i, e] of run.entries()) {
+    const r = buildItem(cfg, root, e, i + 1, run.length, say);
+    if (r.outcome === 'halted') return { ok: false, text: `${summary(root, cfg.branch)}\n\nThe sprint stopped at "${r.title}": ${r.reason}.` };
+  }
   return { ok: true, text: summary(root, cfg.branch) };
 }
 

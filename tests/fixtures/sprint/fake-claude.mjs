@@ -77,6 +77,16 @@ else if (action === 'filelimit') {
 } else if (action === 'denied') {
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Could not run the tests.', session_id: `s-${calls}`, total_cost_usd: 0.1, duration_ms: 1000, permission_denials: [{ tool_name: 'Bash' }, { tool_name: 'Bash' }] }));
   process.exit(0);
+} else if (action === 'vanish') {
+  // Leaves for main and deletes the sprint branch, so the runner cannot go back to it.
+  const sprintBranch = git('branch', '--show-current').stdout.trim();
+  git('switch', '-q', 'main');
+  git('branch', '-q', '-D', sprintBranch);
+} else if (action === 'rewind') {
+  // Drops the previous item's commit, then does its own work on top.
+  git('reset', '-q', '--hard', 'HEAD~1');
+  build();
+  commit(`Build ${title}`);
 } else if (action === 'repeat') {
   message = 'Known limits: unicode input is not handled yet.';
 } else if (action === 'error') {
