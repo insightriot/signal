@@ -720,6 +720,12 @@ const COMMANDS = [
         summary: 'Build one item from .planning/BACKLOG.md: shows the open problems beside it, sizes it with you, builds it with a test per check, and marks it done with what was built and why. At the end it checks that every limit named was filed as an open item.',
         flags: [],
       },
+      {
+        name: '/sig:sprint',
+        tags: ['not phase-gated'],
+        summary: 'Size several backlog items with you in one sitting, then hand you a command that builds them one after another, unattended, each in a fresh /sig:build session. An item is kept only with a Built: line, everything committed and the tests passing; otherwise it is retried twice, then stopped. Runs on its own branch; never pushes or merges. The run command takes --budget-usd, --minutes and --max-items caps.',
+        flags: [],
+      },
     ],
   },
   {

@@ -1,0 +1,379 @@
+#!/usr/bin/env node
+// The sprint runner (`/sig:sprint`, SLIM-SIGNAL.md step 4). The person sizes several backlog items in
+// one sitting (each gets a `Picked:` line); this script then builds them one after another, unattended,
+// each in a fresh Claude Code session running `/sig:build <title>`. The loop's shape is bmad-loop's:
+// a plain script picks the item, starts a fresh session, runs the tests itself, keeps the work only
+// when they pass, retries a fixed number of times, then stops the item and moves on.
+//
+// An item is KEPT only when all of these hold after its session:
+// - the item is marked done in BACKLOG.md and has a `Built:` line;
+// - something was committed and nothing is left uncommitted;
+// - the project's tests, run by this script, pass.
+// Before that, the end-of-build check (`hooks/check-limits-filed.js`) must have run. The script picks
+// each session's id and leaves the check's note under it before the session starts; the session's own
+// Stop hook removes that note once it has checked (and sent the agent back, at most once). If the note
+// is still there, the hook did not run, so the script runs the check on the final message itself and
+// resumes the session once with its objections. If it still objects after that, the item is kept and
+// the objection is reported.
+//
+// An attempt that fails is undone: `git reset --hard` to the commit the item started from, then
+// `git clean -fd` (never -x, so ignored files such as .env survive). That only ever happens on the
+// sprint's own branch, which the script creates, and only after it refused to start on a tree with
+// any change in it. After the last attempt the item gets a dated `Stopped:` line, committed.
+//
+// A second run continues an interrupted one: the item that was running when it stopped starts again
+// from its own start commit, and items this sprint already built or stopped are skipped. What it needs
+// for that (the item running, its start commit, the log of attempts) lives inside .git, never in the
+// work tree. It never pushes and never merges.
+
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { findRecordsRoot, notePath, readOr, startBuild } from '../../hooks/records-root.js';
+import { gitEnv } from './git-env.js';
+import { parseEntries, shapeOf } from './open-items.js';
+import { resolveTestCommand } from './test-run.js';
+
+const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const STOP_CHECK = join(PLUGIN_ROOT, 'hooks', 'check-limits-filed.js');
+const BUILT_RE = /^\s*\**Built:/im;
+const STOPPED_RE = /^\s*\**Stopped:/im;
+
+export const DEFAULTS = { retries: 2, maxItems: 10, minutes: 60, testMinutes: 30, permissionMode: 'auto' };
+
+/** The environment for child processes: never a vitest worker's, never the calling Claude session's. */
+export const childEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST') && !['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_ENTRYPOINT'].includes(k)));
+
+function git(root, ...args) {
+  const r = spawnSync('git', args, { cwd: root, env: gitEnv(root), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+}
+
+const dirtyFiles = (root) => git(root, 'status', '--porcelain', '--untracked-files=all').out.split('\n').filter(Boolean);
+const head = (root) => git(root, 'rev-parse', '--verify', '-q', 'HEAD').out || null;
+const backlogPath = (root) => join(root, '.planning', 'BACKLOG.md');
+const findEntry = (md, title) => parseEntries(md).find((e) => e.level >= 3 && e.title.toLowerCase() === title.toLowerCase());
+
+/** Where the sprint keeps what a second run needs: inside .git, so it never dirties the work tree. */
+function stateDir(root) {
+  const p = git(root, 'rev-parse', '--git-path', 'signal-sprint').out;
+  const dir = isAbsolute(p) ? p : join(root, p);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** The log of every attempt so far, on any branch. */
+export function readLog(root) {
+  return readOr(join(stateDir(root), 'log.jsonl'))
+    .split('\n')
+    .filter(Boolean)
+    .flatMap((l) => {
+      try {
+        return [JSON.parse(l)];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/**
+ * The items to build, in order. Named titles are taken as given (an exact title, any case); with none
+ * named, every open item with a `Picked:` line and no `Stopped:` line, in file order.
+ * @returns {{items: object[], skipped: string[]}}
+ */
+export function chooseItems(md, titles, finished = new Set()) {
+  const entries = parseEntries(md).filter((e) => e.level >= 3);
+  const skipped = [];
+  let pool;
+  if (titles.length) {
+    pool = [];
+    for (const t of titles) {
+      const e = entries.find((x) => x.title.toLowerCase() === t.toLowerCase());
+      if (!e) skipped.push(`"${t}": no item with that exact title in BACKLOG.md`);
+      else pool.push(e);
+    }
+  } else {
+    pool = entries.filter((e) => !e.done && shapeOf(e.body).picked);
+  }
+  const items = [];
+  for (const e of pool) {
+    const key = e.title.toLowerCase();
+    if (e.done) skipped.push(`"${e.title}": already done`);
+    else if (finished.has(key)) skipped.push(`"${e.title}": this sprint already ran it`);
+    else if (!titles.length && STOPPED_RE.test(e.body)) skipped.push(`"${e.title}": stopped earlier (name it to run it again)`);
+    else if (!shapeOf(e.body).picked) skipped.push(`"${e.title}": no \`Picked:\` line, so it is not sized yet (run /sig:sprint or /sig:build on it first)`);
+    else items.push(e);
+  }
+  return { items, skipped };
+}
+
+/** `md` with `line` added as the last line of the item titled `title`. */
+export function addLineToItem(md, title, line) {
+  const lines = md.split('\n');
+  const entries = parseEntries(md);
+  const i = entries.findIndex((e) => e.level >= 3 && e.title.toLowerCase() === title.toLowerCase());
+  if (i < 0) return null;
+  let end = i + 1 < entries.length ? entries[i + 1].line - 1 : lines.length;
+  while (end > entries[i].line && lines[end - 1].trim() === '') end--;
+  lines.splice(end, 0, line);
+  return lines.join('\n');
+}
+
+/** Run Claude Code once, headless. Returns its parsed result, or why there is none. */
+function runClaude(cfg, root, args) {
+  const r = spawnSync(
+    cfg.claude,
+    [...args, '--output-format', 'json', '--permission-mode', cfg.permissionMode, '--plugin-dir', PLUGIN_ROOT, ...(cfg.budgetUsd ? ['--max-budget-usd', String(cfg.budgetUsd)] : [])],
+    { cwd: root, env: childEnv(), encoding: 'utf8', timeout: cfg.minutes * 60_000, maxBuffer: 256 * 1024 * 1024 },
+  );
+  if (r.error) return { problem: r.error.code === 'ETIMEDOUT' ? `the session ran past ${cfg.minutes} minutes and was stopped` : `Claude Code did not start: ${r.error.message}` };
+  let out;
+  try {
+    out = JSON.parse((r.stdout ?? '').trim().split('\n').pop());
+  } catch {
+    return { problem: `the session ended without a result (exit ${r.status})${r.stderr ? `: ${r.stderr.trim().slice(-300)}` : ''}` };
+  }
+  return {
+    sessionId: out.session_id ?? null,
+    message: typeof out.result === 'string' ? out.result : '',
+    costUsd: typeof out.total_cost_usd === 'number' ? out.total_cost_usd : 0,
+    durationMs: typeof out.duration_ms === 'number' ? out.duration_ms : 0,
+    problem: out.is_error ? `the session ended in an error (${out.subtype ?? 'unknown'})` : null,
+  };
+}
+
+/** The end-of-build check, run by the script on the session's final message. Returns its objections, or ''. */
+function stopCheck(root, noteId, message) {
+  const r = spawnSync(process.execPath, [STOP_CHECK], {
+    cwd: root,
+    env: childEnv(),
+    encoding: 'utf8',
+    input: JSON.stringify({ hook_event_name: 'Stop', session_id: noteId, cwd: root, last_assistant_message: message }),
+  });
+  return r.status === 2 ? (r.stderr ?? '').trim() : '';
+}
+
+/** Run the project's tests. */
+function runTestsOnce(cfg, root) {
+  const r = spawnSync('sh', ['-c', cfg.testCommand], { cwd: root, env: childEnv(), encoding: 'utf8', timeout: cfg.testMinutes * 60_000, maxBuffer: 256 * 1024 * 1024 });
+  const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trimEnd().split('\n').slice(-15).join('\n');
+  return { passed: r.status === 0 && !r.error, tail };
+}
+
+/** Why the attempt cannot be kept, or null when it can. */
+function judge(cfg, root, title, base) {
+  const dirty = dirtyFiles(root);
+  if (dirty.length) return `it left uncommitted changes (${dirty.slice(0, 5).map((l) => l.slice(3)).join(', ')}${dirty.length > 5 ? ', …' : ''})`;
+  if (head(root) === base) return 'it committed nothing';
+  const e = findEntry(readOr(backlogPath(root)), title);
+  if (!e) return 'the item is no longer in BACKLOG.md under the same title';
+  if (!e.done || !BUILT_RE.test(e.body)) {
+    const stopped = e.body.split('\n').find((l) => STOPPED_RE.test(l));
+    return stopped ? `the session stopped it: ${stopped.trim()}` : 'the item is not marked done with a `Built:` line';
+  }
+  const t = runTestsOnce(cfg, root);
+  return t.passed ? null : `the tests fail (\`${cfg.testCommand}\`):\n${t.tail}`;
+}
+
+/** Throw away everything since `base`. Only ever called on the sprint branch. */
+function undo(root, base) {
+  git(root, 'reset', '--hard', '-q', base);
+  git(root, 'clean', '-fdq');
+}
+
+/** Build one item, with retries. Returns its record for the summary. */
+function buildItem(cfg, root, entry, n, total, say) {
+  const title = entry.title;
+  const base = head(root);
+  const dir = stateDir(root);
+  writeFileSync(join(dir, 'current.json'), JSON.stringify({ branch: cfg.branch, title, base }));
+  const record = { branch: cfg.branch, title, outcome: 'stopped', attempts: 0, costUsd: 0, durationMs: 0, commit: null, warning: null, reason: null };
+  let reason = null;
+  for (let attempt = 1; attempt <= cfg.retries + 1; attempt++) {
+    record.attempts = attempt;
+    say(`[${n}/${total}] ${title}: attempt ${attempt} of ${cfg.retries + 1}`);
+    const sessionId = randomUUID();
+    startBuild(root, sessionId, findEntry(readOr(backlogPath(root)), title));
+    const args = ['-p', `/sig:build ${title}`, '--session-id', sessionId];
+    if (reason) args.push('--append-system-prompt', `This is a sprint: no person is watching. A previous attempt at this item was thrown away because ${reason}`);
+    let run = runClaude(cfg, root, args);
+    record.costUsd += run.costUsd ?? 0;
+    record.durationMs += run.durationMs ?? 0;
+    let warning = null;
+    // The note still there means the session's own end-of-build check did not run.
+    if (!run.problem && existsSync(notePath(sessionId, root))) {
+      const objections = stopCheck(root, sessionId, run.message);
+      if (objections && run.sessionId) {
+        say(`[${n}/${total}] ${title}: the end-of-build check sent it back once`);
+        const again = runClaude(cfg, root, ['-p', objections, '--resume', run.sessionId]);
+        record.costUsd += again.costUsd ?? 0;
+        record.durationMs += again.durationMs ?? 0;
+        if (again.problem) run = { ...run, problem: again.problem };
+        else {
+          const still = stopCheck(root, sessionId, again.message);
+          if (still) warning = `the end-of-build check still objected after one send-back:\n${still}`;
+        }
+      } else if (objections) warning = `the end-of-build check objected:\n${objections}`;
+    }
+    rmSync(notePath(sessionId, root), { force: true });
+    reason = run.problem ?? judge(cfg, root, title, base);
+    appendFileSync(join(dir, 'log.jsonl'), JSON.stringify({ branch: cfg.branch, title, attempt, kept: !reason, reason, costUsd: run.costUsd ?? 0, at: new Date().toISOString() }) + '\n');
+    if (!reason) {
+      Object.assign(record, { outcome: 'built', commit: head(root).slice(0, 7), warning });
+      break;
+    }
+    say(`[${n}/${total}] ${title}: attempt ${attempt} not kept: ${reason.split('\n')[0]}`);
+    undo(root, base);
+  }
+  if (record.outcome === 'stopped') {
+    record.reason = reason;
+    const date = new Date().toISOString().slice(0, 10);
+    const why = reason.split('\n')[0].replace(/\s+$/, '');
+    const md = addLineToItem(readOr(backlogPath(root)), title, `Stopped: ${date}, by the sprint after ${record.attempts} attempt${record.attempts === 1 ? '' : 's'}. Nothing from them was kept. The last one failed because ${why}`);
+    if (md) {
+      writeFileSync(backlogPath(root), md);
+      git(root, 'add', '--', backlogPath(root));
+      git(root, 'commit', '-q', '-m', `Sprint: stop "${title}"`);
+      record.commit = head(root).slice(0, 7);
+    }
+  }
+  appendFileSync(join(dir, 'log.jsonl'), JSON.stringify({ branch: cfg.branch, title, final: record.outcome, record }) + '\n');
+  rmSync(join(dir, 'current.json'), { force: true });
+  return record;
+}
+
+/** The end-of-sprint summary, from this branch's log. */
+export function summary(root, branch) {
+  const rows = readLog(root).filter((l) => l.branch === branch && l.final).map((l) => l.record);
+  if (!rows.length) return 'Sprint: nothing was built or stopped.';
+  const money = (x) => `$${x.toFixed(2)}`;
+  const mins = (ms) => `${Math.round(ms / 60_000)} min`;
+  const lines = rows.map(
+    (r) =>
+      `- ${r.outcome === 'built' ? 'BUILT  ' : 'STOPPED'} ${r.title} (${r.attempts} attempt${r.attempts === 1 ? '' : 's'}, ${mins(r.durationMs)}, ${money(r.costUsd)}${r.commit ? `, ${r.commit}` : ''})` +
+      (r.warning ? `\n  Check this one: ${r.warning.split('\n').join('\n  ')}` : '') +
+      (r.reason ? `\n  Why: ${r.reason.split('\n')[0]}` : ''),
+  );
+  const cost = rows.reduce((s, r) => s + r.costUsd, 0);
+  const built = rows.filter((r) => r.outcome === 'built').length;
+  return `Sprint on branch ${branch}: ${built} built, ${rows.length - built} stopped, ${money(cost)} in all.\n${lines.join('\n')}\nNothing was pushed or merged. Review the branch, then open a pull request when you are happy with it.`;
+}
+
+/**
+ * Run a sprint in the project at `cwd`.
+ * @returns {{ok: boolean, text: string}}
+ */
+export function runSprint(cwd, opts = {}, say = () => {}) {
+  const cfg = { ...DEFAULTS, ...opts, claude: opts.claude ?? process.env.SIGNAL_SPRINT_CLAUDE ?? 'claude' };
+  const root = findRecordsRoot(cwd);
+  if (!root) return { ok: false, text: 'No .planning/BACKLOG.md in this project (or it is not a git repository).' };
+  const v = spawnSync(cfg.claude, ['--version'], { env: childEnv(), encoding: 'utf8' });
+  if (v.error || v.status !== 0) return { ok: false, text: `Claude Code was not found as \`${cfg.claude}\`.` };
+  const branchNow = git(root, 'branch', '--show-current').out;
+  if (!branchNow) return { ok: false, text: 'The project is not on a branch (detached HEAD). Check out a branch first.' };
+
+  // An interrupted run: start its item again from that item's start commit.
+  const currentPath = join(stateDir(root), 'current.json');
+  if (existsSync(currentPath)) {
+    let cur = null;
+    try {
+      cur = JSON.parse(readFileSync(currentPath, 'utf8'));
+    } catch {
+      /* unreadable: treat as absent */
+    }
+    if (cur && cur.branch === branchNow && branchNow.startsWith('sprint/') && cur.base) {
+      say(`Continuing the sprint on ${branchNow}: "${cur.title}" was interrupted and starts again from ${cur.base.slice(0, 7)}.`);
+      undo(root, cur.base);
+    }
+    rmSync(currentPath, { force: true });
+  }
+
+  const dirty = dirtyFiles(root);
+  if (dirty.length) return { ok: false, text: `The project has uncommitted changes. Commit or stash them first; a sprint throws away failed attempts, so it starts only from a clean tree:\n${dirty.slice(0, 10).join('\n')}` };
+
+  const test = resolveTestCommand(root, cfg.testCommand);
+  if (!test) return { ok: false, text: 'No test command found. Run again with --test "<the command that runs your tests>".' };
+  cfg.testCommand = test.command;
+
+  const finished = new Set(readLog(root).filter((l) => l.branch === branchNow && l.final).map((l) => l.title.toLowerCase()));
+  const { items, skipped } = chooseItems(readOr(backlogPath(root)), cfg.titles ?? [], branchNow.startsWith('sprint/') ? finished : new Set());
+  for (const s of skipped) say(`Skipped ${s}`);
+  if (!items.length) {
+    if (branchNow.startsWith('sprint/') && finished.size) return { ok: true, text: summary(root, branchNow) };
+    return { ok: false, text: 'No item to build: none is open with a `Picked:` line. Size them first with /sig:sprint.' };
+  }
+  const run = items.slice(0, cfg.maxItems);
+  if (items.length > run.length) say(`Building the first ${run.length} of ${items.length} items (--max-items ${cfg.maxItems}).`);
+
+  const t = runTestsOnce(cfg, root);
+  if (!t.passed) return { ok: false, text: `The tests already fail before the sprint starts (\`${cfg.testCommand}\`). Fix them first, or every item would be thrown away:\n${t.tail}` };
+
+  if (!branchNow.startsWith('sprint/')) {
+    const day = new Date().toISOString().slice(0, 10);
+    let name = `sprint/${day}`;
+    for (let i = 2; git(root, 'rev-parse', '--verify', '-q', `refs/heads/${name}`).ok; i++) name = `sprint/${day}-${i}`;
+    const sw = git(root, 'switch', '-q', '-c', name);
+    if (!sw.ok) return { ok: false, text: `Could not create the sprint branch ${name}: ${sw.err}` };
+    // A log left by an earlier, deleted branch of the same name is not this sprint's.
+    const logPath = join(stateDir(root), 'log.jsonl');
+    writeFileSync(logPath, readLog(root).filter((l) => l.branch !== name).map((l) => JSON.stringify(l) + '\n').join(''));
+    say(`Working on a new branch, ${name}, made from ${branchNow}.`);
+    cfg.branch = name;
+  } else cfg.branch = branchNow;
+
+  run.forEach((e, i) => buildItem(cfg, root, e, i + 1, run.length, say));
+  return { ok: true, text: summary(root, cfg.branch) };
+}
+
+const USAGE = `usage: node sprint.js [options] ["<item title>" ...]
+  With no titles, builds every open BACKLOG.md item that has a Picked: line, in file order.
+  --retries <n>          attempts after the first (default ${DEFAULTS.retries})
+  --max-items <n>        build at most this many items (default ${DEFAULTS.maxItems})
+  --minutes <n>          stop a session after this many minutes (default ${DEFAULTS.minutes})
+  --budget-usd <amount>  stop a session after it spends this much (default: no limit)
+  --test "<cmd>"         the command that runs the tests (default: found from the project)
+  --permission-mode <m>  Claude Code permission mode for the sessions (default ${DEFAULTS.permissionMode})`;
+
+/** @returns {object|string} options, or a usage error */
+export function parseArgs(argv) {
+  const o = { titles: [] };
+  const num = { '--retries': 'retries', '--max-items': 'maxItems', '--minutes': 'minutes', '--budget-usd': 'budgetUsd' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') return USAGE;
+    if (a in num) {
+      const n = Number(argv[++i]);
+      if (!Number.isFinite(n) || n < 0) return `${a} needs a number.\n${USAGE}`;
+      o[num[a]] = n;
+    } else if (a === '--test' || a === '--permission-mode') {
+      const val = argv[++i];
+      if (!val) return `${a} needs a value.\n${USAGE}`;
+      o[a === '--test' ? 'testCommand' : 'permissionMode'] = val;
+    } else if (a.startsWith('--')) return `Unknown option ${a}.\n${USAGE}`;
+    else o.titles.push(a);
+  }
+  return o;
+}
+
+function isMain() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+if (isMain()) {
+  const o = parseArgs(process.argv.slice(2));
+  if (typeof o === 'string') {
+    console.error(o);
+    process.exitCode = 2;
+  } else {
+    const r = runSprint(process.cwd(), o, (l) => console.log(l));
+    console.log(r.text);
+    process.exitCode = r.ok ? 0 : 1;
+  }
+}

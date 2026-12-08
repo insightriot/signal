@@ -1,0 +1,235 @@
+// tests/sprint.test.js — the sprint runner (plugin/tools/lib/sprint.js, `/sig:sprint`).
+// No test starts a real Claude session: `tests/fixtures/sprint/fake-claude.mjs` stands in for it and
+// does what a session would (edit, mark done, commit) according to SPRINT_FAKE.
+
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { addLineToItem, chooseItems, parseArgs, runSprint } from '../plugin/tools/lib/sprint.js';
+import { gitEnv } from '../plugin/tools/lib/git-env.js';
+
+const FAKE = join(import.meta.dirname, 'fixtures', 'sprint', 'fake-claude.mjs');
+
+const item = (title, picked = true) =>
+  `### ${title}\nWanted because a user asked.\n\n` + (picked ? 'Picked: As asked\nFiles: `src/`, `broken`, `leftover.txt`\nChecks:\n- it exists; not testable by code (a fixture)\n' : '');
+const BACKLOG = `# Backlog\n\n## Work\n\n${item('Alpha')}\n${item('Beta')}\n${item('Gamma', false)}`;
+
+let root;
+let fakeDir;
+const git = (...a) => spawnSync('git', a, { cwd: root, env: gitEnv(root), encoding: 'utf8' });
+const calls = () =>
+  existsSync(join(fakeDir, 'calls.jsonl'))
+    ? readFileSync(join(fakeDir, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    : [];
+const backlog = () => readFileSync(join(root, '.planning', 'BACKLOG.md'), 'utf8');
+const sprint = (fake, opts = {}) => {
+  rmSync(join(fakeDir, 'calls.jsonl'), { force: true }); // each run's actions count from its own first call
+  process.env.SPRINT_FAKE = fake;
+  process.env.SPRINT_FAKE_DIR = fakeDir;
+  const said = [];
+  const r = runSprint(root, { claude: FAKE, testCommand: 'test ! -e broken', ...opts }, (l) => said.push(l));
+  return { ...r, said: said.join('\n') };
+};
+
+beforeEach(() => {
+  chmodSync(FAKE, 0o755);
+  root = mkdtempSync(join(tmpdir(), 'sprint-proj-'));
+  fakeDir = mkdtempSync(join(tmpdir(), 'sprint-fake-'));
+  mkdirSync(join(root, '.planning'));
+  writeFileSync(join(root, '.planning', 'BACKLOG.md'), BACKLOG);
+  writeFileSync(join(root, '.gitignore'), '.env\n');
+  writeFileSync(join(root, '.env'), 'SECRET=keep-me\n');
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 't');
+  git('config', 'user.email', 't@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'init');
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  rmSync(fakeDir, { recursive: true, force: true });
+  delete process.env.SPRINT_FAKE;
+  delete process.env.SPRINT_FAKE_DIR;
+});
+
+describe('choosing and recording items', () => {
+  it('takes open items with a Picked: line in file order, and names the rest it skips', () => {
+    const md = BACKLOG + '\n### ~~Done one~~ · **DONE — 2026-01-01**\nPicked: As asked\n';
+    expect(chooseItems(md, []).items.map((e) => e.title)).toEqual(['Alpha', 'Beta']);
+    const named = chooseItems(md, ['gamma', 'Nope', 'Done one']);
+    expect(named.items).toEqual([]);
+    expect(named.skipped.join('\n')).toMatch(/Gamma.*no `Picked:` line/);
+    expect(named.skipped.join('\n')).toMatch(/Nope.*no item with that exact title/);
+    expect(named.skipped.join('\n')).toMatch(/Done one.*already done/);
+  });
+
+  it('skips an item stopped earlier unless it is named', () => {
+    const md = addLineToItem(BACKLOG, 'Alpha', 'Stopped: 2026-01-01, by the sprint.');
+    expect(chooseItems(md, []).items.map((e) => e.title)).toEqual(['Beta']);
+    expect(chooseItems(md, ['Alpha']).items.map((e) => e.title)).toEqual(['Alpha']);
+  });
+
+  it('adds a line at the end of the named item, before the next one', () => {
+    const md = addLineToItem(BACKLOG, 'Alpha', 'Stopped: here.');
+    const lines = md.split('\n');
+    expect(lines[lines.indexOf('Stopped: here.') + 2]).toBe('### Beta');
+    expect(lines[lines.indexOf('Stopped: here.') - 1]).toMatch(/not testable by code/);
+  });
+
+  it('reads its options and refuses unknown ones', () => {
+    expect(parseArgs(['--retries', '1', '--budget-usd', '3', 'Alpha', 'Beta'])).toMatchObject({ retries: 1, budgetUsd: 3, titles: ['Alpha', 'Beta'] });
+    expect(parseArgs(['--bogus'])).toMatch(/Unknown option --bogus/);
+    expect(parseArgs(['--retries', 'x'])).toMatch(/needs a number/);
+  });
+});
+
+describe('refusing to start', () => {
+  it('refuses a tree with any change, untracked files included, and builds nothing', () => {
+    writeFileSync(join(root, 'new.txt'), 'x');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/uncommitted changes/);
+    expect(calls()).toEqual([]);
+  });
+
+  it('refuses when the tests already fail', () => {
+    writeFileSync(join(root, 'broken'), 'x');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'break');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/tests already fail/);
+    expect(calls()).toEqual([]);
+  });
+
+  it('says so when no item is sized', () => {
+    writeFileSync(join(root, '.planning', 'BACKLOG.md'), `# Backlog\n\n## Work\n\n${item('Gamma', false)}`);
+    git('commit', '-qam', 'unsized');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/none is open with a `Picked:` line/);
+  });
+});
+
+describe('a sprint', () => {
+  it('builds each picked item on a new sprint branch, in a fresh headless session with this plugin', () => {
+    const r = sprint('build,build');
+    expect(r.ok).toBe(true);
+    expect(git('branch', '--show-current').stdout.trim()).toMatch(/^sprint\/\d{4}-\d{2}-\d{2}$/);
+    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
+    expect(backlog()).toMatch(/### ~~Beta~~ · \*\*DONE/);
+    expect(r.text).toMatch(/2 built, 0 stopped, \$1\.00 in all/);
+    expect(r.text).toMatch(/Nothing was pushed or merged/);
+    const [a, b] = calls();
+    expect(a.argv.slice(0, 2)).toEqual(['-p', '/sig:build Alpha']);
+    expect(b.argv.slice(0, 2)).toEqual(['-p', '/sig:build Beta']);
+    expect(a.argv.join(' ')).toMatch(/--output-format json --permission-mode auto --plugin-dir \S/);
+    expect(a.env).toEqual([]); // no VITEST* and no calling session's id reach the child
+    expect(git('status', '--porcelain').stdout).toBe('');
+    expect(git('log', '--oneline', 'main').stdout.trim().split('\n')).toHaveLength(1); // main untouched
+  });
+
+  it('a new sprint branch does not report items from a deleted branch of the same name', () => {
+    sprint('build,build');
+    const branch = git('branch', '--show-current').stdout.trim();
+    git('switch', '-q', 'main');
+    git('branch', '-q', '-D', branch);
+    const r = sprint('build,build');
+    expect(git('branch', '--show-current').stdout.trim()).toBe(branch);
+    expect(r.text).toMatch(/2 built, 0 stopped/);
+  });
+
+  it('throws a failed attempt away and retries, telling the new session why', () => {
+    const r = sprint('broken,build,build');
+    expect(r.ok).toBe(true);
+    expect(existsSync(join(root, 'broken'))).toBe(false);
+    expect(r.text).toMatch(/BUILT {3}Alpha \(2 attempts/);
+    const retry = calls()[1].argv;
+    expect(retry[retry.indexOf('--append-system-prompt') + 1]).toMatch(/thrown away because the tests fail/);
+  });
+
+  it('stops an item after its last attempt with a committed Stopped: line, and goes on to the next', () => {
+    const r = sprint('broken,broken,build', { retries: 1 });
+    expect(r.ok).toBe(true);
+    expect(r.text).toMatch(/STOPPED Alpha \(2 attempts/);
+    expect(r.text).toMatch(/BUILT {3}Beta/);
+    expect(backlog()).toMatch(/### Alpha\n[\s\S]*Stopped: \d{4}-\d{2}-\d{2}, by the sprint after 2 attempts\. Nothing from them was kept\. The last one failed because the tests fail/);
+    expect(git('status', '--porcelain').stdout).toBe('');
+    expect(git('log', '-1', '--format=%s', 'HEAD~1').stdout.trim()).toBe('Sprint: stop "Alpha"');
+  }, 20000);
+
+  it('does not keep work left uncommitted, and the undo leaves ignored files alone', () => {
+    const r = sprint('dirty,dirty', { retries: 0, maxItems: 1 });
+    expect(r.text).toMatch(/STOPPED Alpha/);
+    expect(r.text).toMatch(/uncommitted changes \(leftover\.txt\)/);
+    expect(existsSync(join(root, 'leftover.txt'))).toBe(false);
+    expect(readFileSync(join(root, '.env'), 'utf8')).toBe('SECRET=keep-me\n');
+  });
+
+  it('does not keep an item that was not marked done with a Built: line', () => {
+    const r = sprint('nodone', { retries: 0, maxItems: 1 });
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*not marked done with a `Built:` line/);
+    expect(existsSync(join(root, 'src', 'alpha.txt'))).toBe(false);
+  });
+
+  it('does not keep a session that ended in an error or ran out of time', () => {
+    expect(sprint('error', { retries: 0, maxItems: 1 }).text).toMatch(/ended in an error/);
+    expect(sprint('hang', { retries: 0, minutes: 0.02, titles: ['Beta'] }).text).toMatch(/ran past 0\.02 minutes/);
+  }, 20000);
+
+  it('runs the end-of-build check itself, sends the session back once, and keeps it when the limit is filed', () => {
+    const r = sprint('limit,filelimit,build');
+    const [, resume] = calls();
+    expect(resume.argv).toContain('--resume');
+    expect(resume.argv[1]).toMatch(/unicode input is not handled yet/);
+    expect(backlog()).toMatch(/### Unicode input follow-up/);
+    expect(r.text).toMatch(/BUILT {3}Alpha \(1 attempt/);
+    expect(r.text).not.toMatch(/Check this one/);
+  });
+
+  it('does not check again when the session\'s own end-of-build check already ran', () => {
+    const r = sprint('hooked', { maxItems: 1 });
+    expect(calls()).toHaveLength(1); // no second, resumed session
+    expect(r.text).toMatch(/BUILT {3}Alpha/);
+    expect(r.text).not.toMatch(/Check this one/);
+  });
+
+  it('gives each session an id of its own, so its own check and the sprint\'s share one note', () => {
+    sprint('build,build');
+    const ids = calls().map((c) => c.argv[c.argv.indexOf('--session-id') + 1]);
+    expect(ids).toHaveLength(2);
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('keeps the work but reports it when the check still objects after the send-back', () => {
+    const r = sprint('limit,repeat', { maxItems: 1 });
+    expect(r.text).toMatch(/BUILT {3}Alpha/);
+    expect(r.text).toMatch(/Check this one: the end-of-build check still objected/);
+  });
+
+  it('a second run continues an interrupted one: the item restarts from its own start commit', () => {
+    sprint('build', { maxItems: 1 }); // Alpha built on the sprint branch
+    const branch = git('branch', '--show-current').stdout.trim();
+    const base = git('rev-parse', 'HEAD').stdout.trim();
+    // Beta was mid-build when the run died: a commit and an uncommitted file.
+    writeFileSync(join(root, 'half.txt'), 'x');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'half of Beta');
+    writeFileSync(join(root, 'more.txt'), 'x');
+    const state = git('rev-parse', '--git-path', 'signal-sprint').stdout.trim();
+    writeFileSync(join(root, state, 'current.json'), JSON.stringify({ branch, title: 'Beta', base }));
+
+    const r = sprint('build,build');
+    expect(r.said).toMatch(/"Beta" was interrupted and starts again/);
+    expect(calls().map((c) => c.argv[1])).toEqual(['/sig:build Beta']); // Alpha, already built, is not run again
+    expect(existsSync(join(root, 'half.txt'))).toBe(false);
+    expect(existsSync(join(root, 'more.txt'))).toBe(false);
+    expect(r.text).toMatch(/2 built, 0 stopped/);
+    expect(git('branch', '--show-current').stdout.trim()).toBe(branch);
+  }, 20000);
+});
