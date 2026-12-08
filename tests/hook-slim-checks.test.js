@@ -85,6 +85,11 @@ describe('open-items.js', () => {
     // A real limit beside the "none" is still caught.
     expect(limitLines('Follow-ups: none. Times are not handled in UTC yet.')).toEqual(['Follow-ups: none. Times are not handled in UTC yet.']);
     expect(limitLines('No limits, but not yet tested on a phone.')).toEqual(['No limits, but not yet tested on a phone.']);
+    // "no" or "nothing" about something else is not "no limits" (found by the PR review).
+    for (const real of ['No follow-up was filed for CSV export, which is still not handled.', 'Imports with no header row are left out.', 'There is no retry on failure yet, a follow-up item.', 'Nothing is cached yet, left for later.']) {
+      expect(limitLines(real)).toEqual([real]);
+      expect(limitLines(`Known limits:\n- ${real}`)).toEqual([real]);
+    }
   });
 
   it('counts a line naming another entry already open as filed, but not the entry being built', () => {

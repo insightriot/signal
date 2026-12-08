@@ -265,15 +265,25 @@ const LIMIT_RE =
 const LABEL_RE = /^\s*(?:#+\s*)?\**\s*(?:known limits?|limitations?|limits|what(?:'s| is) (?:left|not done)|left open|follow-?ups?|gaps|not done)\b[^:.]{0,60}(?::\**|\**:)?\s*$/i;
 const BULLET_RE = /^\s*(?:[-*•]|\d+[.)])\s+/;
 /**
- * A sentence that says there is nothing to file: "Follow-ups: none", "I found no limits". Each one
- * sent a finished build back in real sprint runs. Checked per sentence, so a real limit in the same
- * line is still caught.
+ * Words that say there is nothing to file: "Follow-ups: none", "I found no limits". Each sent a
+ * finished build back in real sprint runs. They are removed before a sentence is checked, so a real
+ * limit beside them is still caught.
  */
-const NONE_RE =
-  /\b(?:no|none|nothing|zero)\b[^.;:]{0,40}\b(?:limits?|limitations?|follow-?ups?|gaps?|left (?:out|open))\b|\b(?:limits?|limitations?|follow-?ups?|gaps?)\b[^.;:]{0,30}:\s*(?:none|nothing|n\/a)\b|^(?:none|nothing)\b/i;
+const LIMIT_WORD = String.raw`(?:(?:known|new|open|other|further|remaining)\s+)?(?:limits?|limitations?|follow-?ups?|gaps?)`;
+const NONE_RE = new RegExp(
+  // "no limits", "found no known limits or follow-ups": "no" applies to the limit word itself.
+  String.raw`\b(?:no|zero)\s+${LIMIT_WORD}(?:\s*(?:,|or|and)\s*${LIMIT_WORD})*\b` +
+    // "Follow-ups: none", "Limits and follow-ups: none were found."
+    String.raw`|\b(?:limits?|limitations?|follow-?ups?|gaps?)\b[^.;:]{0,30}:\s*(?:none|nothing|n\/a)(?:\s+(?:were|was)\s+found)?\s*(?:[.,]|$)` +
+    // A bullet that is only "None." under a limits label.
+    String.raw`|^(?:none|nothing|n\/a)\.?$`,
+  'i',
+);
 const sentencesOf = (line) => line.replace(/[*_`]/g, '').split(/(?<=[.;!?])\s+|,\s*but\s+/);
-const namesLimit = (line) => sentencesOf(line).some((x) => LIMIT_RE.test(x) && !NONE_RE.test(x.trim()));
-const saysNone = (line) => sentencesOf(line).every((x) => !x.trim() || NONE_RE.test(x.trim()));
+const NONE_ALL = new RegExp(NONE_RE.source, 'gi');
+// The words saying "none" are taken out first; what is left still has to name a limit.
+const namesLimit = (line) => sentencesOf(line).some((x) => LIMIT_RE.test(x.trim().replace(NONE_ALL, ' ')));
+const saysNone = (line) => NONE_RE.test(line.replace(/[*_`]/g, '').trim()) && !namesLimit(line);
 
 /** The lines of the final message that name a limit: lines that match, and bullets under a limits label. */
 export function limitLines(message) {
