@@ -8,7 +8,7 @@
 //   t2 — senseAppendLogEvict: verbatim relocate plan + dated pointer + marker
 //   t3 — anchor-resolvability gate (fail-closed to detect-only if <100%)
 //   t4 — runAppendLogEvict: standalone end-to-end on a fixture repo
-//   t5 — compatibility: checkpoint appends untouched; full-file read (no ceiling)
+//   t5 — compatibility: full-file read (no ceiling)
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
@@ -314,25 +314,10 @@ describe('t4 — standalone end-to-end (NOT wired into applyMigrate)', () => {
   });
 });
 
-describe('t5 — compatibility (checkpoint appends + full-file read)', () => {
+describe('t5 — compatibility (full-file read)', () => {
   let dir;
   beforeEach(async () => { dir = await makeRepo(); });
   afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
-
-  it('a checkpoint-authored current-date section stays LIVE (AC5.4)', async () => {
-    // /sig:checkpoint --context appends `## <today> — Checkpoint-captured: …` to
-    // the LIVE DECISIONS.md. Today is always ≥ the current-milestone open date, so
-    // the append must survive the evict (eviction only moves closed-milestone blocks).
-    const { captureCheckpointContext } = await import('../plugin/tools/lib/checkpoint.js');
-    await captureCheckpointContext(dir, { decisions: ['A fresh current decision (D-C-9)'] });
-
-    await runAppendLogEvict(dir, { boundaryDate: BOUNDARY, milestoneOf, dateStr: RUN_DATE });
-
-    const live = await readFile(decisionsPath(dir), 'utf-8');
-    expect(live).toContain('Checkpoint-captured: A fresh current decision (D-C-9)');
-    // …and the closed-milestone blocks are gone (the evict still did its job).
-    expect(live).not.toContain('Establish the alpha baseline');
-  });
 
   it('parses every section of a >1 MB DECISIONS.md — nothing dropped past FILE_SCAN_CEILING', () => {
     const pad = 'X'.repeat(1024 * 1024 + 500); // pushes the 2nd heading past 1 MB

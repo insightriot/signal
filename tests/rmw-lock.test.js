@@ -15,7 +15,6 @@ import { tmpdir } from 'node:os';
 
 import { withStateLock } from '../plugin/tools/lib/state.js';
 import { atomicWrite } from '../plugin/tools/lib/atomic-write.js';
-import { captureCheckpointContext } from '../plugin/tools/lib/checkpoint.js';
 import {
   parseEntries,
   applyDisposition,
@@ -69,11 +68,6 @@ const WORK_BLOCK = DRAIN_INBOX.slice(INBOX_ENTRIES[0].range.start, INBOX_ENTRIES
 // interleaving harness (below) uses it to thread the `_afterRead` read-enclosure seam.
 // Callers that omit it (the throw-under-held-lock suite) get byte-identical prod behavior.
 const RMW_PATHS = [
-  [
-    'captureCheckpointContext',
-    (d, extra = {}) =>
-      captureCheckpointContext(d, { decisions: ['a locked decision worth recording'], ...extra }),
-  ],
   [
     'promoteDrainEntry',
     (d, extra = {}) =>
@@ -215,7 +209,7 @@ describe('M5.E6 FR6 — the _afterRead seam ignores a prototype-polluted _afterR
 
 // AC6.2 — the positive twin of the pollution test above: the guard must still FIRE a
 // legitimate OWN-property `_afterRead` function, so the B25 read-enclosure seam is
-// unaffected. (The full B25 interleaving suite below re-proves this across all 6 paths;
+// unaffected. (The full B25 interleaving suite below re-proves this across all 5 paths;
 // this is the focused, direct assertion.)
 describe('M5.E6 FR6 — the guard still fires a legitimate own-property _afterRead (B29, AC6.2)', () => {
   let dir;
@@ -427,7 +421,7 @@ describe('M5.E5 FR3 — read-enclosure behavioral interleaving test (B25, AC3.1�
     expect(r.aReflected).toBe(true);
   });
 
-  // AC3.6 — full close: every RMW_PATHS wrapper (all 6) carries an interleaving assertion.
+  // AC3.6 — full close: every RMW_PATHS wrapper (all 5) carries an interleaving assertion.
   // While writer A is paused mid-Core (post-read, INSIDE the coarse lock), a contending
   // writer B fails fast with a lock error — proving the Core's read→write window is
   // lock-enclosed. (Genuine lost-update DETECTION is proven on applyDispositionToFile

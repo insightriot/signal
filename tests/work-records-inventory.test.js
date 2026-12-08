@@ -199,10 +199,10 @@ const EXEMPT = {
 };
 
 // Lock nesting outside this module, reviewed and out of scope (Decision 9):
-// `checkpoint.js:326` and `archive-tree.js:594` take the `state` lock and then
-// the `work` lock — two different locks in a fixed order, not a re-entry.
+// `archive-tree.js:594` takes the `state` lock and then the `work` lock — two
+// different locks in a fixed order, not a re-entry.
 // Recorded here so the exemption is written down where the rule is enforced.
-const REVIEWED_CROSS_MODULE_NESTING = ['checkpoint.js:326 state → work', 'archive-tree.js:594 state → work'];
+const REVIEWED_CROSS_MODULE_NESTING = ['archive-tree.js:594 state → work'];
 
 // In-module lock findings reviewed and accepted, by the export's name, with the
 // reason. The scan cannot see branches: an export that delegates to another in
@@ -255,7 +255,7 @@ describe('work-records.js — no lock-taking export calls another (Decision 9)',
     expect(open).toEqual([]);
   });
   it('the cross-module state → work nesting is listed as reviewed', () => {
-    expect(REVIEWED_CROSS_MODULE_NESTING).toHaveLength(2);
+    expect(REVIEWED_CROSS_MODULE_NESTING).toHaveLength(1);
   });
 });
 

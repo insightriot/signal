@@ -41,10 +41,8 @@ jobs:
 
       - run: npm ci
 
-      # The suite is deliberately offline, deterministic and free —
-      # tools/adherence-run.js (which spends money by invoking the claude CLI)
-      # is excluded from it by design, and a guard test asserts no test spawns
-      # it. So this job needs no secrets and no network beyond the install.
+      # The suite is deliberately offline, deterministic and free, so this
+      # job needs no secrets and no network beyond the install.
       - run: npm test
 
       # The wall-clock tests run on their own, one file at a time (M6.E17 S3,

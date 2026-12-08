@@ -10,7 +10,7 @@
 //      writer would make the lists differ from what the items generate.
 // Store OFF is covered by tests/work-store-off.test.js (the golden baseline).
 //
-// M6.E13 t4.5b: capture (add.js, checkpoint.js) and promotion (backlog.js)
+// M6.E13 t4.5b: capture (add.js) and promotion (backlog.js)
 // write v2 records through `work-records.js`, so their describes run on a v2
 // store and check the views against `regenerateToMemory`; on a v1 store they
 // refuse, naming the migration tool. t7.4 retired the v1 writers: discharge,
@@ -25,7 +25,6 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { captureToFutureIdeas, captureToBugs, captureToOpenQuestions } from '../plugin/tools/lib/add.js';
-import { captureCheckpointContext } from '../plugin/tools/lib/checkpoint.js';
 import {
   promoteToBacklog,
   promoteToBugs,
@@ -134,16 +133,6 @@ describe('add.js — every capture route is a record (v2)', () => {
   });
 });
 
-describe('checkpoint.js — questions are records (v2)', () => {
-  beforeEach(v2);
-
-  it('questions → Q records; decisions unchanged; views only generated', async () => {
-    await captureCheckpointContext(root, { decisions: ['D'], questions: ['Q one?'] });
-    expect(listRecords(root).records.map((r) => [r.record.type, r.status])).toEqual([['Q', 'N']]);
-    await expectViewsFresh();
-  });
-});
-
 describe('capture and promotion refuse on a v1 store, naming the migration tool (M6.E13 t4.5b, AC4.2)', () => {
   const refused = (err) => {
     expect(err).toMatchObject({ code: 'CONFIG', version: 1 });
@@ -167,13 +156,6 @@ describe('capture and promotion refuse on a v1 store, naming the migration tool 
 
   it('/sig:add', async () => {
     refused(await captureToBugs(root, { body: 'A bug.', today: TODAY, sensitivePrompt: keep }).catch((e) => e));
-    await nothingWritten();
-  });
-
-  it('/sig:checkpoint — aborted, nothing written', async () => {
-    const r = await captureCheckpointContext(root, { decisions: ['D'], questions: ['Q one?'] });
-    expect(r).toMatchObject({ aborted: 'work-store-failed', wrote: [], error: { code: 'CONFIG' } });
-    expect(r.error.message).toContain('node tools/work-migrate-v2.mjs');
     await nothingWritten();
   });
 
