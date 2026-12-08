@@ -1,0 +1,13 @@
+{
+  "id": "SIG-385",
+  "type": "NEW",
+  "title": "cut-release.js prints nothing and does nothing when the repo path contains a space",
+  "source": "/sig:item",
+  "events": [
+    {
+      "type": "created",
+      "at": "2026-12-08T22:18:22.658Z",
+      "by": "claude"
+    }
+  ]
+}

@@ -59,3 +59,11 @@ Still affected: advise.md and drive.md name `${CLAUDE_PLUGIN_ROOT}` nowhere (che
 A real project ran the same review prompt through Claude and Codex independently and reconciled the two reports against the code; the reconciliation caught a wrong "fixed" verdict. Signal's REVIEW uses only Claude reviewers. A candidate for the loop in Step 2, where review quality decides how long it can run alone.
 
 ---
+
+## cut-release.js prints nothing and does nothing when the repo path contains a space
+
+**Status:** untriaged (N) · SIG-385
+
+Running node tools/cut-release.js from a checkout whose path has a space (for example under "Shared Tools") exits silently: the main guard compares import.meta.url with `file://${process.argv[1]}`, and the URL percent-encodes the space while argv does not, so main never runs. Found while releasing 0.1.56 (2026-12-08); the release edits were applied by calling releaseEdits directly. Fix: compare with pathToFileURL(process.argv[1]).href, as other scripts do, and add a test that runs the script from a folder with a space.
+
+---

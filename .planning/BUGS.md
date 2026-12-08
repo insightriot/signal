@@ -28,51 +28,29 @@
 | SIG-112 | `confirmed` | P3 | **`detectProjectKind` calls every non-git directory `greenfield`, so a full codebase and an empty folder are indistinguishable — both are told *"no project detected, start fresh."*** `plugin/tools/lib/add.js:192` returns `'greenfield'` on a missing `.git` **before** the `hasSource` scan below it ever runs, so the scan that exists to tell a populated directory from an empty one is unreachable for any project not under git. Found 2026-08-28 by `M6.E5`'s wave-1 probe (`S1.t0`), which existed because *shipped-but-never-run* is this repository's best defect predictor — and the finding changed the Epic's plan on its first task: `FR5.3` was re-planned to key on `.planning/` presence and **not to call this function at all**. ⚠ **This row is itself the second defect.** `B112` was cited as *filed* in six places across five documents (`CONTEXT.md`, `M6.E5-PLAN.md`, `-RETROSPECTIVE.md`, `-PROGRESS.md`) from 2026-08-28 and **did not exist in this file** until 2026-09-01 — a published fact about an artifact that nothing derived from the artifact, which is `M6.E2`'s class, committed in the same span as the checks for it. Caught by the goal-direction analysis reading `BUGS.md` for an unrelated reason. **Not fixed:** the caller that prompted it now avoids the function, so nothing currently depends on the wrong answer; whoever next calls `detectProjectKind` inherits it. |
 | SIG-116 | `confirmed` | P2 | **`diffRequirementCoverage`'s denominator silently drops a real requirement on 21 of 22 REQUIREMENTS artifacts in this repo — so `missing: []` can report clean over a requirement it never counted.** Found 2026-09-05 **by using the tool**, during `M6.E7` VERIFY: the derived denominator came back **15** against a hand-derived **16**, and the one it lost was **`FR1`**. ⚠ **This is NOT a naive prefix collision, and reading the source is what said so.** `groupOf` deliberately normalizes `AC{N}` to the `FR-{N}` keyspace, and `dropGroupLabels`'s own docblock states the intent: *"`FR-16` sitting above `AC-16.1`…`AC-16.11` is the name of a group whose criteria are the things a VERIFICATION covers … counting it as its own requirement inflates every denominator by one."* That is correct **for the convention `M5.E10` uses**, where `AC-16.x` really are `FR-16`'s children. **It is wrong for the convention almost every other Epic uses**, where `FR1…FR7` are independent requirements and `AC1.1…AC1.6` are the *unit's* acceptance criteria numbered `1.x` — not children of `FR1`. Under the shared-group rule `AC1.1` marks group `FR-1` as having children, and `FR1` is dropped as a heading. Minimal repro: `dropGroupLabels(['FR1','FR2'])` keeps both; `dropGroupLabels(['FR1','FR2','AC1.1'])` returns `['FR2','AC1.1']`. **Measured blast radius: 21 of 22 `*-REQUIREMENTS.md` artifacts lose at least one id.** `M5.E16` loses **all six** of its FRs, leaving a denominator of ACs only; `M5.E9` loses eight FRs plus `AC1` and `AC2`; `M6.E4` and `M6.E5` lose their `AC{N}` group rows. ⚠ **The consequence is a FALSE CLEAN in the check built to stop unfalsifiable coverage claims.** `missing` is computed as `denominator.filter(not verified)`, so a requirement absent from the denominator **cannot** be reported missing — a unit that never verified `FR1` still gets `missing: []` and a green exit criterion. `M5.E10` built this to stop *"all criteria verified"* with no stated total; the total it states is wrong on 95% of this repo's own units. **Not fixed inside `M6.E7`** — different module, different Epic, and a fix has to choose between the two conventions or detect which one an artifact uses, which is a design call and not a patch. Fix lane, its own PR, and the test must assert the `M5.E10` shape still collapses correctly **and** the `M6.E7` shape stops dropping `FR1` — one without the other just moves the bug. |
 | SIG-119 | `confirmed` | P3 | **`/sig:advise`'s artifact carries no commit anchor, so its `path:line` citations are true at exactly one commit and nothing in the file says which.** `ADHERENCE-LOG.md` pins the producing SHA for exactly this reason (AC4.3); `renderArtifact` writes none. Observed 2026-09-13: `BACKLOG-REVIEW-2026-09-13.md` was generated at `46e6e44`; merging `main` into `feat/m6.e8-advisor-ranking-inputs` brought a 22-line row in at `BACKLOG.md:95`, and every citation from line 95 on is now off by 23 on that branch while `verifyCitations` would still pass them all — the limit the `M6.E7` retro records for the 2026-09-06 artifact, now reached by ordinary drift rather than a SHIP edit. Fix: write the generating `HEAD` into the artifact's *Corpus read* section, so a reader can `git show <sha>:.planning/BACKLOG.md` and the citations resolve again. Fits `M6.E8` if PLAN takes it; otherwise a fix-lane row. **Fresh sighting 2026-09-14 (`M6.E8` VERIFY):** a **second** unanchored artifact now exists — `BACKLOG-REVIEW-2026-09-14.md`, 53 citations true at `60b9f1f` and nowhere else. Produced by the Epic that read the bug, which is the argument for fixing it in the renderer rather than noting it in each artifact. |
-| SIG-120 | `fixed` | P3 | **`tests/drain-standing.test.js` AC2.2c pins THIS repo's `ISSUES-INBOX.md` at zero live candidates, so every `/sig:add` to the inbox turns the suite red until the next `/sig:plan` drain disposes of the entry.** The assertion reads the live file (`listDrainCandidates(inbox)).toHaveLength(0)`) as *"the measurable outcome from M6.E4-REQUIREMENTS.md"* — true on 2026-08-19 and a snapshot ever since. Reproduced 2026-09-14: filing the tier-drift row from `/sig:resume` at `M6.E8` PLAN entry (`D-BR0914-1`) made it the only failure in 3381 tests, on correct behaviour. This is the *"ceiling on an append-only ledger"* shape the house rules name: a check that fires when the ledger is used teaches people to ignore the check, and the window it fires in is exactly the one where a capture is supposed to sit — between a capture and the drain that reads it. Fix shape: assert what `M6.E4` actually delivered — that the standing entry is excluded and that every *dispositioned* entry (`→ Deferred`, `→ Promoted`, …) leaves the live count — rather than that the count is zero; or pin the count at zero only against a committed fixture. Fix lane; not `M6.E8`'s. |
 | SIG-126 | `confirmed` | P2 | **`diffRequirementCoverage` counts a requirement as verified when the VERIFICATION report merely MENTIONS its id — so a report that marks `AC4.2` **FAIL** gets `outcome: covered`, `missing: []`.** Found 2026-09-27 by using it at `M6.E3` VERIFY: the report named 44 live criteria (32 PASS, 11 PARTIAL, 1 FAIL — first written as "40 … 28", underived, and corrected by script at loop 2) plus 8 dropped and 3 retired ids; the tool returned **56 of 56 covered**, `deferred: []` — the dropped and retired ids count as covered because the report names them in order to say they are out. `verified = extractRequirementIds(verificationText)` has no notion of a verdict. **Same family as `B116`** (a false clean in the check built to stop unfalsifiable coverage claims), different cause: `B116` loses ids from the denominator, this one over-fills the numerator. Workaround used: the denominator and verdicts were derived by hand and the tool's result recorded verbatim beside them, marked wrong (`M6.E3-VERIFICATION.md` § *Tool results*). Likely belongs to the status-architecture redesign (`D-M6E3-16`): a verdict needs a structural position, as `M6.E7` gave citations. |
 | SIG-130 | `confirmed` | P2 | **Archived phase logs are written but never staged** |
-| SIG-132 | `fixed` | — | **Two mutually-blind milestone Epic-row parsers, and the one feeding the SHIP gate cannot read Milestone 6 at all** |
 | SIG-133 | `confirmed` | P3 | **`transitionPhase` regenerates INDEX.md at phase ENTRY, so INDEX never holds the current phase's own artifact** |
 | SIG-134 | `confirmed` | P3 | **`ROUTE_REVERSIBILITY` is not frozen, and it aliases calibration's own enum** |
-| SIG-139 | `fixed` | P3 | **The suite is flaky under local parallel load — a different test times out each run** |
 | SIG-148 | `confirmed` | — | **Jev key and receipt hardening — the pass-3 REVIEW residue · **fix lane** · small · *filed 2026-09-27 from `M6.E3` REVIEW*** |
 | SIG-249 | `confirmed` | P3 | **tools/adherence-ceiling.js ignores unknown flags and regenerates the log** |
-| SIG-251 | `fixed` | P3 | **file-lock held-error understates the wait for a live holder (10x ttl)** |
-| SIG-252 | `fixed` | P3 | **file-lock: a failed stat treats a fresh empty lock as stale** |
-| SIG-255 | `fixed` | P2 | **Archiving ignores a project's explicit keep-live list, so work held open on purpose is proposed for archive** |
 | SIG-257 | `confirmed` | P3 | **/sig:advise hostile-repository hardening — the residue after M6.E12 review pass 3** |
-| SIG-258 | `fixed` | P2 | **advise digest: milestone files named MILESTONE-M2.9.md are not recognised, so it reports "no milestone file" when there are two** |
 | SIG-259 | `confirmed` | P2 | **advise digest: the vision is found only under ## Vision / ## Problem; GSD-style projects use What This Is / Core Value** |
 | SIG-260 | `confirmed` | P2 | **advise digest: a BACKLOG.md that holds only section headings offers them as live work rows** |
 | SIG-261 | `confirmed` | P2 | **advise digest reads only .planning/, but a project's big picture often lives in docs/ and a roadmap file** |
 | SIG-262 | `confirmed` | P3 | **advise cannot see a backlog kept in GitHub Issues** |
 | SIG-264 | `confirmed` | P2 | **advise "Other" answer must stay verbatim; summaries go in a separate field** |
 | SIG-265 | `confirmed` | P2 | **isStateStale counts STATE.md-only commits as unreflected work** |
-| SIG-266 | `fixed` | P2 | **private-name guard can time out under a full parallel run** |
 | SIG-267 | `confirmed` | P2 | **advise digest never reads a roadmap file inside .planning/ — planned milestones vanish from the priorities** |
 | SIG-268 | `confirmed` | P3 | **advisory says "Could not read: nothing" while the digest lists two gaps** |
 | SIG-269 | `confirmed` | P3 | **SIG-146 and SIG-166 link to references/command-taxonomy.md, which moved to plugin/references/** |
 | SIG-270 | `confirmed` | P3 | **readOpenQuestions counts and lists a struck-through (~~settled~~) question as open** |
 | SIG-271 | `confirmed` | P3 | **advise digest inbox line counts every heading; checkStaleInbox counts only drainable entries** |
-| SIG-272 | `fixed` | P3 | **npm run lint fails: no-control-regex at plugin/tools/lib/branch-work.js:54** |
 | SIG-273 | `confirmed` | P3 | **isStaleVsOrigin skips the fetch when STATE.md has no last_updated_commit, so later checks read stale origin refs** |
-| SIG-275 | `fixed` | P2 | **checkpointed still asks "accept and continue?" at the end of every phase under /sig:drive** |
-| SIG-276 | `fixed` | P3 | **A short proof hash shared by two commits can confirm when a branch of that name points at one of them** |
-| SIG-277 | `fixed` | P2 | **Concurrent promotes of one inbox block can write twin records (dedupe runs outside the work lock)** |
-| SIG-278 | `fixed` | P2 | **Backlog discharge reports discharged when one readable row matches and a broken record might also match** |
-| SIG-279 | `fixed` | P2 | **A project whose .planning/ is a symbolic link (even to a folder inside the repo) cannot regenerate its work views** |
-| SIG-280 | `fixed` | P2 | **M6.E13 REVIEW residue: broken-record remedy wording, probe message, double sweep report, weak two-process assertion** |
 | SIG-282 | `confirmed` | P3 | **PLAN's drain floors still describe the drain when the work store is on (the step is /sig:item triage)** |
-| SIG-283 | `fixed` | P2 | **CI does not run lint, so a lint error can reach main unnoticed** |
 | SIG-284 | `confirmed` | P3 | **/sig:advise and tools/cut-release.js stamp dates with the UTC date, not the local one** |
-| SIG-285 | `fixed` | P3 | **SHIP's reviewer-effort check reads only the latest run, so a re-push after a real review reads as 'did NOT review'** |
-| SIG-286 | `fixed` | P3 | **/sig:docs-migrate dry run lists a unit's files to move while also saying it "could not evaluate" that unit** |
 | SIG-287 | `confirmed` | P3 | **/sig:docs-sweep dangling-reference flags non-bug IDs like "B3." research-assumption labels as missing bugs** |
-| SIG-288 | `fixed` | P3 | **/sig:docs-archive shares the retro-only closure default (archive-tree.js senseArchiveTree), so a filled retrospective alone can archive an unfinished Epic** |
-| SIG-289 | `fixed` | P3 | **An Epic whose VERIFICATION is already in archive/ keeps its STATE narrative and isV3Conformant reads true (resolveClosures lists only top-level .planning/)** |
-| SIG-292 | `fixed` | P2 | **Work-store migration: a backlog row absorbs a folded <details> block below it, so its evidence check can borrow a sibling's PR reference** |
 | SIG-294 | `confirmed` | P3 | **SHIP's first check accepts a retrospective with a placeholder line, and closeEpic refuses it later in the same SHIP** |
-| SIG-295 | `fixed` | P2 | **With unit records, a finished Epic's STATE narrative is not evicted once the next Epic is opened** |
 | SIG-296 | `confirmed` | P3 | **A unit narrative whose eviction was refused at the confirm is never retried** |
 | SIG-297 | `confirmed` | P3 | **Without unit records, an Epic whose VERIFICATION was archived still reads open** |
 | SIG-298 | `confirmed` | P3 | **Narrative eviction knows Epic IDs only; a unit named another way reports nothing to move** |
@@ -80,31 +58,23 @@
 | SIG-300 | `confirmed` | P3 | **A unit's text is cleaned or cut on write with no word to the caller** |
 | SIG-301 | `confirmed` | P3 | **One record over a limit, written past the writer, stops every write to the store** |
 | SIG-302 | `confirmed` | P3 | **`npm run lint` does not cover tests/; the Closed section of EPICS.md is in ID order** |
-| SIG-303 | `fixed` | P3 | **Three timing tests fail under machine load and pass alone** |
 | SIG-304 | `confirmed` | P3 | **A slow pattern at milestones.js:229 is now reached by readMilestoneRows** |
-| SIG-305 | `fixed` | P3 | **The edit hook misses a record written by its real path when .planning is a link** |
 | SIG-306 | `confirmed` | P3 | **Three older refusals print project text through JSON.stringify, not shownName** |
 | SIG-307 | `confirmed` | P3 | **Small notes from M6.E16 REVIEW pass 3 that no round took up** |
 | SIG-308 | `confirmed` | P3 | **The v1-to-v2 migration manifest names a guessed default branch beside closes that no longer use the guess** |
 | SIG-309 | `confirmed` | P3 | **Six Low findings from the security review of M6.E16 pass 4** |
-| SIG-310 | `fixed` | P3 | **The units migration dry run does not list the lines it replaces in a marked milestone file other than the current one** |
 | SIG-311 | `confirmed` | P3 | **Suggestions from M6.E16 REVIEW pass 4 and the narrow review that no round took up** |
 | SIG-312 | `confirmed` | P2 | **/sig:permissions proposes any git subcommand a prompt file names, some of which run a command** |
 | SIG-313 | `confirmed` | P3 | **A project unpacked from an archive with a hostile .git/config runs its commands under any git call** |
 | SIG-314 | `confirmed` | P3 | **unitToCloseAtShip accepts a current_epic that can never be a unit record** |
 | SIG-317 | `confirmed` | P3 | **The closed-proof audit is silent when git fails** |
 | SIG-318 | `confirmed` | P3 | **readsOwnConfig depends on core.repositoryformatversion being present** |
-| SIG-319 | `fixed` | P2 | **/sig:resume says "Next phase: done" at SHIP while the PR is unmerged and the close waits** |
 | SIG-320 | `confirmed` | P3 | **ancestryFailure reads a merge-base error as unknown-commit after rev-parse found the commit** |
 | SIG-321 | `confirmed` | P3 | **The closed-proof audit drops ambiguous-proof, proof-names-a-ref, shallow and git-failed without a word** |
-| SIG-326 | `fixed` | P2 | **sweep-store-on test drifts with the calendar (runSweep reads the real clock)** |
 | SIG-330 | `confirmed` | P3 | **parent-run.js still exits 0 silently when its main-module check fails** |
 | SIG-336 | `confirmed` | P3 | **review-rounds.js: parsing edges (empty Parent run line, placeholders, fences, duplicates)** |
-| SIG-343 | `fixed` | P3 | **A re-invoked /sig:ship records SHIP as a phase left, leaving a stray SHIP entry in the live list** |
 | SIG-346 | `confirmed` | P3 | **Wall-clock budgets the timing detector does not see (r61 walk, inverted bounds, helpers)** |
 | SIG-347 | `confirmed` | P2 | **Generated views rewrite links differently depending on the folder node runs from** |
-| SIG-348 | `fixed` | P2 | **The PR reviewer passed PR #304 without reviewing again (4 turns, $0.11 on 6861 lines)** |
-| SIG-349 | `fixed` | P2 | **Loop ceiling: an old PASS record lifts the ceiling when a later visit left no record (needs a visit marker)** |
 | SIG-350 | `confirmed` | P3 | **MILESTONE-6.md's M6.E17 row has an empty summary cell after its close** |
 | SIG-351 | `confirmed` | P3 | **A linear project's next run may start with SHIP in its live phase list (transitionPhase from SHIP to DISCUSS)** |
 | SIG-352 | `confirmed` | P3 | **A dangling symlink at the linear REVIEW report makes SHIP skip markRunEnded without a word** |
@@ -112,13 +82,8 @@
 | SIG-354 | `confirmed` | P2 | **Re-running /sig:verify or /sig:review after a crash before its report exists is refused, and nothing gets out** |
 | SIG-355 | `confirmed` | P3 | **Re-entering REVIEW moves the visit mark past a PASS this visit recorded, so the halt message reads as if nothing passed** |
 | SIG-358 | `confirmed` | P3 | **parent-run.test.js flakes in CI: a SIGKILLed run leaves a half-made worktree entry** |
-| SIG-367 | `fixed` | P3 | **The next Epic ID ignores Epics a milestone file already plans, so /sig:discuss --epic can take a planned Epic's number** |
-| SIG-368 | `fixed` | P2 | **applyRigorOverrides crashes when a project config section is a plain flag (parallelization: true)** |
-| SIG-369 | `fixed` | P3 | **An approved per-Epic calibrate is never run: DISCUSS lists it as a next step, PLAN notes it and keeps the project tier** |
 | SIG-370 | `confirmed` | P3 | **Work-store migration turns a list file's preamble text into inbox items** |
-| SIG-371 | `fixed` | P3 | **parent-run: after a killed run, the next run sometimes leaves the killed run's temp folder behind (test fails ~1 in 6)** |
 | SIG-372 | `confirmed` | P3 | **/sig:execute: an interrupted loop back drops its unstarted fixes, and a linear project's resumed first task can start from the previous run's commit** |
-| SIG-373 | `fixed` | P2 | **/sig:drive runs /sig:review after a VERIFY FAIL, with the failures unfixed** |
 | SIG-374 | `confirmed` | P3 | **Loop ceiling counts a VERIFY PASS visit, so the first real VERIFY failure after a REVIEW loop stops at the ceiling** |
 | SIG-375 | `confirmed` | P3 | **parent-run summary line counts test files but does not say so; an agent read "1 of 1 failed" as one test** |
 | SIG-376 | `confirmed` | P3 | **After a refused REVIEW recordPass, the next command reads as /sig:ship** |
