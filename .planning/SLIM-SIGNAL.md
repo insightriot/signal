@@ -214,6 +214,12 @@ picked through `/sig:build` on 2026-11-18; no item has closed with a `Built:` li
    they did not belong in a PR that promised to change nothing a project runs. So does the whole
    adherence harness. Its log, its tools, its tests and its files under `plugin/` check each other,
    and moving only the half outside `plugin/` in step 1 broke a guard test, so it was put back.
+   *Trace run 2026-12-06:* the frozen phase commands still load almost all of `plugin/tools/lib`;
+   only 7 of its 113 files (1,423 lines) are loaded by nothing. The first PR archived 4 of them
+   (`skill-loader.js`, `update.js`, `context-monitor.js`, `correction-protocol.js`) with their tests
+   and two maintainer scripts. Still to go: `checkpoint.js` (its command is archived, but 7 shared
+   test files call it), and the adherence harness as one piece (`directive-classifier.js`,
+   `adherence-caveats.js` and the rest). The large cut comes only when the frozen commands go.
 4. **Build what is missing, in this order:**
    - **A sprint:** size several backlog items with the person in one sitting, then build them in a
      row unattended, each ending in passing tests and a `Built:` line. This is what Brett was waiting
