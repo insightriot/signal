@@ -543,7 +543,7 @@ export async function dischargeBacklogRows(baseDir, opts = {}) {
   const base = { written: false, path, reason: null, results: [] };
 
   if (isStoreOn(baseDir).on) {
-    // Test seam, like checkpoint.js's `_renameFn`: own-property + typeof guard.
+    // Test seam: own-property + typeof guard.
     const renameFn = Object.hasOwn(opts, '_renameFn') && typeof opts._renameFn === 'function' ? opts._renameFn : undefined;
     // A v1 store refuses (CONFIG, naming the migration): the v1 discharge,
     // which closed item files, was retired with the v1 store (M6.E13 t7.4).

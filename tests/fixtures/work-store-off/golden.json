@@ -129,24 +129,6 @@
         }
       },
       {
-        "name": "checkpoint: decisions + questions",
-        "result": {
-          "ok": {
-            "wrote": [
-              "<ROOT>/.planning/CONTEXT.md",
-              "<ROOT>/.planning/DECISIONS.md",
-              "<ROOT>/.planning/OPEN-QUESTIONS.md"
-            ],
-            "sensitiveHits": []
-          }
-        },
-        "changed": {
-          ".planning/CONTEXT.md": "# Project Context\n\nA small fixture project for the store-off golden test.\n\n## Locked Decisions\n\n- Keep the fixture small (2026-01-01)\n\n- Keep the store opt-in (2026-01-15)\n",
-          ".planning/DECISIONS.md": "# Decisions\n\n## 2026-01-01 — Fixture exists\n\n## 2026-01-15 — Checkpoint-captured: Keep the store opt-in\n",
-          ".planning/OPEN-QUESTIONS.md": "# Open Questions\n\n## Should drive stop at every phase?\n\n**Status:** Open — logged 2026-01-07 via `/sig:add`.\n\nThe attention dial says checkpointed; is that the right default?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n\n## Should advise read archived Epics?\n\n**Status:** Open — logged 2026-01-15 via `/sig:add`. (during M6.E2 PLAN)\n\nShould advise read archived Epics?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n\n## Who owns the key?\n\n*Logged 2026-01-15 via /sig:checkpoint*\n"
-        }
-      },
-      {
         "name": "drain: defer one entry",
         "result": {
           "ok": {
@@ -404,15 +386,15 @@
       ".planning/1-VERIFICATION.md": "# Linear verification\n",
       ".planning/BACKLOG.md": "# Backlog\n\nGroomed, sequenced roadmap — promoted from the issues inbox.\n\n### Search across archived Epics\n\n**Tag:** roadmap\n\nLet status find items in archived Epics. Background is in [the plan](./archive/M6/E1/M6.E1-PLAN.md).\n\n---\n\n### ~~Tidy the command index~~ · **DONE — M6.E2, 2026-01-15**\n\n**Tag:** hygiene\n\nThe index lists two commands twice.\n\n---\n\n## Export the report as CSV\n\n**Tag:** roadmap\n<!-- backlog-key: 62edd257b9ed42057b611b132e66033068ef45c1 -->\n\n**Status:** Logged 2026-01-03 via `/sig:add`.\n\nA CSV export would let the numbers go into a spreadsheet.\n\n---\n\n## Batch the index writes\n\n**Tag:** hygiene\n<!-- backlog-key: f0c1802dcc0d70808835deee537fdb1b7461933a -->\n\nOne write per run, not per file.\n\n---\n\n\n\n*Last updated: 2026-01-15*\n",
       ".planning/BUGS.md": "# Bugs\n\n| ID | Status | Pri | Summary |\n|---|---|---|---|\n| B1 | `fixed` | P2 | **Resume ignores the Epic profile** — fixed in M6.E1. |\n| B2 | `confirmed` | P1 | **Doctor misreads a missing key** as a pass. |\n\n*2 total: 1 fixed, 1 confirmed (**2 total**). Last updated: 2026-01-06 — seeded for the store-off golden test.*\n\n## Resume shows the wrong phase\n\n**Status:** needs-triage\n\nResume prints the wrong phase after a checkpoint.\n\n---\n\n## Crash when the inbox is empty\n\n**Status:** needs-triage\n<!-- bugs-key: dbee4094e9d506d811a2674e6b9526e59ee48e66 -->\n\n**Status:** Logged 2026-01-05 via `/sig:add`.\n\nThe drain throws on an empty inbox instead of saying there is nothing to do.\n\n---\n\n## Lock left behind after a crash\n\n**Status:** needs-triage\n<!-- bugs-key: 344a295305af85d05a50ededc3e324c91bd21ca7 -->\n\nA killed run leaves .state.lock.\n\n---\n",
-      ".planning/CONTEXT.md": "# Project Context\n\nA small fixture project for the store-off golden test.\n\n## Locked Decisions\n\n- Keep the fixture small (2026-01-01)\n\n- Keep the store opt-in (2026-01-15)\n",
-      ".planning/DECISIONS.md": "# Decisions\n\n## 2026-01-01 — Fixture exists\n\n## 2026-01-15 — Checkpoint-captured: Keep the store opt-in\n",
+      ".planning/CONTEXT.md": "# Project Context\n\nA small fixture project for the store-off golden test.\n\n## Locked Decisions\n\n- Keep the fixture small (2026-01-01)\n",
+      ".planning/DECISIONS.md": "# Decisions\n\n## 2026-01-01 — Fixture exists\n",
       ".planning/ISSUES-INBOX.md": "# Issues Inbox\n\nRaw capture inbox for `/sig:add` — untyped work lands here first, unsorted.\n\n## Faster status output\n\n**Status:** Logged 2026-01-02 via `/sig:add`. → Deferred 2026-01-15 (M6.E2 drain).\n\nStatus takes two seconds on a large tree; cache the unit walk.\n\n---\n\n## Tier in status header\n\n**Status:** Logged 2026-01-15 via `/sig:add`. (during M6.E2 PLAN)\n\nShow the tier in the status header.\n\n---\n\n\n*Last updated: 2026-01-15*\n",
       ".planning/M6.E1-RETROSPECTIVE.md": "# M6.E1 retrospective\n\nClosed.\n",
       ".planning/M6.E2-PLAN.md": "# M6.E2 plan\n",
       ".planning/M6.E2-REQUIREMENTS.md": "# M6.E2 requirements\n",
       ".planning/MILESTONE-6.md": "# Milestone 6\n\n## Epics\n\n- M6.E1 — done\n- M6.E2 — in progress\n\n## Captured via /sig:add\n\n### Split the milestone file when it passes 40 KB\n\n**Captured:** 2026-01-15 via `/sig:add`.\n\nSplit the milestone file when it passes 40 KB.\n",
       ".planning/NOTES.md": "# Notes\n\nReplaced.\n",
-      ".planning/OPEN-QUESTIONS.md": "# Open Questions\n\n## Should drive stop at every phase?\n\n**Status:** Open — logged 2026-01-07 via `/sig:add`.\n\nThe attention dial says checkpointed; is that the right default?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n\n## Should advise read archived Epics?\n\n**Status:** Open — logged 2026-01-15 via `/sig:add`. (during M6.E2 PLAN)\n\nShould advise read archived Epics?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n\n## Who owns the key?\n\n*Logged 2026-01-15 via /sig:checkpoint*\n",
+      ".planning/OPEN-QUESTIONS.md": "# Open Questions\n\n## Should drive stop at every phase?\n\n**Status:** Open — logged 2026-01-07 via `/sig:add`.\n\nThe attention dial says checkpointed; is that the right default?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n\n## Should advise read archived Epics?\n\n**Status:** Open — logged 2026-01-15 via `/sig:add`. (during M6.E2 PLAN)\n\nShould advise read archived Epics?\n\n**Resolve by:** (unset — triage at next planning pass)\n\n---\n",
       ".planning/PROFILE.md": "---\ntier: FEATURE\ngate_strictness: light\nattention: checkpointed\n---\n\n# Profile\n",
       ".planning/SCRATCH.md": "new\n",
       ".planning/STATE.md": "---\nschema_version: 1\ncurrent_epic: M6.E2\ncurrent_phase: PLAN\nlast_updated: 2026-01-10\n---\n\n# State\n\nWorking on M6.E2. The finished Epic's plan is [the plan](./archive/M6/E1/M6.E1-PLAN.md).\n",
@@ -475,27 +457,12 @@
         "changed": {
           ".planning/BUGS.md": "# Bugs\n\nConfirmed defects and verified findings.\n\n## Fresh bug\n\n**Status:** needs-triage\n<!-- bugs-key: 37deb6423e14611757a7752ae5f1e96d19f36e4a -->\n\nSomething broke.\n\n---\n\n## Second bug.\n\n**Status:** needs-triage\n\nSecond bug.\n\n---\n"
         }
-      },
-      {
-        "name": "fresh: checkpoint question with no OPEN-QUESTIONS.md",
-        "result": {
-          "ok": {
-            "wrote": [
-              "<ROOT>/.planning/OPEN-QUESTIONS.md"
-            ],
-            "sensitiveHits": []
-          }
-        },
-        "changed": {
-          ".planning/OPEN-QUESTIONS.md": "# Open Questions\n\n## Where do questions go in a new project?\n\n*Logged 2026-01-15 via /sig:checkpoint*\n"
-        }
       }
     ],
     "final": {
       ".planning/BACKLOG.md": "# Backlog\n\nGroomed, sequenced roadmap — promoted from the issues inbox. Roadmap-vs-hygiene is a **Tag** on each entry, not a separate file.\n\n*Last updated: 2026-01-15*\n",
       ".planning/BUGS.md": "# Bugs\n\nConfirmed defects and verified findings.\n\n## Fresh bug\n\n**Status:** needs-triage\n<!-- bugs-key: 37deb6423e14611757a7752ae5f1e96d19f36e4a -->\n\nSomething broke.\n\n---\n\n## Second bug.\n\n**Status:** needs-triage\n\nSecond bug.\n\n---\n",
       ".planning/ISSUES-INBOX.md": "# Issues Inbox\n\nRaw capture inbox for `/sig:add` — untyped work lands here first, unsorted. The planning drain classifies and promotes from here.\n\n## First capture in a new project\n\n**Status:** Logged 2026-01-15 via `/sig:add`.\n\nFirst capture in a new project.\n\n---\n\n\n*Last updated: 2026-01-15*\n",
-      ".planning/OPEN-QUESTIONS.md": "# Open Questions\n\n## Where do questions go in a new project?\n\n*Logged 2026-01-15 via /sig:checkpoint*\n",
       ".planning/STATE.md": "---\nschema_version: 1\ncurrent_epic: M6.E2\ncurrent_phase: PLAN\nlast_updated: 2026-01-10\n---\n\n# State\n\nWorking on M6.E2. The finished Epic's plan is [the plan](M6.E1-PLAN.md).\n"
     }
   },

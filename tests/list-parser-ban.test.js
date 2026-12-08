@@ -55,7 +55,6 @@ import { makeBugFixedJevCheck } from '../plugin/tools/lib/bug-fixed-jev.js';
 import { runDriftChecks } from '../plugin/tools/lib/state-drift.js';
 import { backlogDischargeStatus, promoteToBacklog, promoteToBugs } from '../plugin/tools/lib/backlog.js';
 import { captureToFutureIdeas, captureToBugs, captureToOpenQuestions } from '../plugin/tools/lib/add.js';
-import { captureCheckpointContext } from '../plugin/tools/lib/checkpoint.js';
 import { reportCloses, runConfirmCloses } from '../plugin/tools/lib/close-confirm.js';
 import { parseBacklogRows } from '../plugin/tools/lib/backlog.js';
 import { forbiddenCallCount, resetForbiddenCalls } from '../plugin/tools/lib/legacy-lists.js';
@@ -115,7 +114,6 @@ const READERS = [
   ['capture', 'add.js captureToFutureIdeas', (b) => captureToFutureIdeas(b, { body: 'An idea.', today: TODAY, sensitivePrompt: keep })],
   ['capture', 'add.js captureToBugs', (b) => captureToBugs(b, { body: 'A bug.', today: TODAY, sensitivePrompt: keep })],
   ['capture', 'add.js captureToOpenQuestions', (b) => captureToOpenQuestions(b, { body: 'A question?', today: TODAY, sensitivePrompt: keep })],
-  ['capture', 'checkpoint.js captureCheckpointContext', (b) => captureCheckpointContext(b, { decisions: ['D'], questions: ['Q one?'] })],
   ['capture', 'backlog.js promoteToBacklog', (b) => promoteToBacklog(b, { block: '## A row\n\nx\n', tag: 'roadmap', today: TODAY })],
   ['capture', 'backlog.js promoteToBugs', (b) => promoteToBugs(b, { block: '## A bug\n\nx\n' })],
   ['confirm', 'close-confirm.js runConfirmCloses (SHIP, sweep)', (b) => runConfirmCloses(b, { now: NOW })],
@@ -167,12 +165,12 @@ describe('the ban at runtime: every AC3.1 reader, flag set (AC3.2)', () => {
   withParserBan({ beforeAll, afterAll });
   afterEach(cleanupStoreProjects);
 
-  it('the reader list is the one reviewed: 28 entry points over the 8 AC3.1 groups, t4.6 and D-M6E13-21', () => {
-    // 26 from AC3.1 (5 advise, 3 drive, 1 status, 7 sweep, 2 published-facts,
-    // 1 Jev, 1 backlog, 6 capture) + 1 t4.6 (runConfirmCloses) + 1 D-M6E13-21
+  it('the reader list is the one reviewed: 27 entry points over the 8 AC3.1 groups, t4.6 and D-M6E13-21', () => {
+    // 25 from AC3.1 (5 advise, 3 drive, 1 status, 7 sweep, 2 published-facts,
+    // 1 Jev, 1 backlog, 5 capture; checkpoint.js archived) + 1 t4.6 (runConfirmCloses) + 1 D-M6E13-21
     // (reportCloses, resume's read-only report). Adding a reader means adding
     // it above and raising this number — on purpose.
-    expect(READERS).toHaveLength(28);
+    expect(READERS).toHaveLength(27);
     expect(new Set(READERS.map(([, name]) => name)).size).toBe(READERS.length);
     expect(new Set(READERS.map(([group]) => group))).toEqual(
       new Set(['advise', 'drive', 'status', 'sweep', 'published-facts', 'jev', 'backlog', 'capture', 'confirm']),
@@ -242,7 +240,7 @@ describe('the runtime harness bites (self-test)', () => {
 const READER_MODULES = [
   'advise-corpus.js', 'advise-digest.js', 'advise.js', 'advise-priorities.js',
   'drive.js', 'status.js', 'sweep.js', 'doc-hygiene.js', 'published-facts.js', 'bug-fixed-jev.js',
-  'backlog.js', 'bugs-tally.js', 'add.js', 'checkpoint.js', 'drain.js',
+  'backlog.js', 'bugs-tally.js', 'add.js', 'drain.js',
   'work-record.js', 'work-records.js', 'work-views.js', 'work-convert.js', 'work-write-guard.js', 'scrub.js',
   'close-confirm.js', 'leading-id.js', 'work-triage.js', 'resume.js',
   // REVIEW pass 2: the v1 store's library and its archive mover write the work
@@ -368,8 +366,8 @@ const isExempt = (hit, text) => EXEMPTIONS.some((e) => {
 });
 
 describe('the ban in source text: no list-parsing literal in the reader modules (AC3.2)', () => {
-  it('scans the reviewed module set: 30 files, all present, legacy-lists.js not among them', () => {
-    expect(READER_MODULES).toHaveLength(30);
+  it('scans the reviewed module set: 29 files, all present, legacy-lists.js not among them', () => {
+    expect(READER_MODULES).toHaveLength(29);
     for (const f of READER_MODULES) expect(existsSync(join(LIB, f)), f).toBe(true);
     expect(READER_MODULES).not.toContain('legacy-lists.js');
   });

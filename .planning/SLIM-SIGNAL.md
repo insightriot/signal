@@ -217,9 +217,9 @@ picked through `/sig:build` on 2026-11-18; no item has closed with a `Built:` li
    *Trace run 2026-12-06:* the frozen phase commands still load almost all of `plugin/tools/lib`;
    only 7 of its 113 files (1,423 lines) are loaded by nothing. The first PR archived 4 of them
    (`skill-loader.js`, `update.js`, `context-monitor.js`, `correction-protocol.js`) with their tests
-   and two maintainer scripts. Still to go: `checkpoint.js` (its command is archived, but 7 shared
-   test files call it), and the adherence harness as one piece (`directive-classifier.js`,
-   `adherence-caveats.js` and the rest). The large cut comes only when the frozen commands go.
+   and two maintainer scripts. The second archived `checkpoint.js`, its two dedicated tests, and
+   its cases in the shared tests. Still to go: the adherence harness as one piece
+   (`directive-classifier.js`, `adherence-caveats.js` and the rest). The large cut comes only when the frozen commands go.
 4. **Build what is missing, in this order:**
    - **A sprint:** size several backlog items with the person in one sitting, then build them in a
      row unattended, each ending in passing tests and a `Built:` line. This is what Brett was waiting

@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os';
 
 import { WORK_LOCK_REL } from '../plugin/tools/lib/work-store.js';
 import { captureToFutureIdeas } from '../plugin/tools/lib/add.js';
-import { captureCheckpointContext } from '../plugin/tools/lib/checkpoint.js';
 import { promoteToBacklog } from '../plugin/tools/lib/backlog.js';
 import { bodyPath, listRecords, newItem } from '../plugin/tools/lib/work-records.js';
 
@@ -102,14 +101,6 @@ describe('callers that already asked do not ask twice (v2)', () => {
     const r = await captureToFutureIdeas(root, { body: `key ${AWS}`, today: TODAY, sensitivePrompt: keep });
     expect(r).toMatchObject({ written: true, id: 'SIG-1' });
     expect(n).toBe(1);
-  });
-
-  it('/sig:checkpoint (store on): an acknowledged question becomes an item', async () => {
-    const first = await captureCheckpointContext(root, { questions: [`is ${AWS} live?`] });
-    expect(first.aborted).toBe('sensitive-data-pending');
-    const r = await captureCheckpointContext(root, { questions: [`is ${AWS} live?`], acknowledgeSensitive: true });
-    expect(r.aborted).toBeUndefined();
-    expect(records()).toEqual([['Q', 'N']]);
   });
 
   // Changed deliberately at REVIEW pass 2 (Suggestions). This pinned "a

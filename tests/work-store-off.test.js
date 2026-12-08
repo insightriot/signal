@@ -73,7 +73,7 @@ describe('store off: every touched write path is byte-identical to the pre-S4 ba
 
   it('the baseline itself exercises the paths S4 changes (guards against a hollow golden)', () => {
     const names = golden.fixture.steps.map((s) => s.name).join('\n');
-    for (const needle of ['add: default inbox', 'add: --bug', 'add: --question', 'checkpoint',
+    for (const needle of ['add: default inbox', 'add: --bug', 'add: --question',
       'drain: defer', 'drain: evict', 'promoteToBacklog', 'promoteToBugs', 'dischargeBacklogRows',
       'rollback', 'atomicWrite', 'archive-tree: apply']) {
       expect(names).toContain(needle);

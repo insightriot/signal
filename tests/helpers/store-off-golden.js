@@ -36,7 +36,6 @@ import {
   captureToMilestone,
   captureToFile,
 } from '../../plugin/tools/lib/add.js';
-import { captureCheckpointContext } from '../../plugin/tools/lib/checkpoint.js';
 import {
   applyDispositionToFile,
   evictTerminalToLedger,
@@ -174,8 +173,6 @@ const FIXTURE_STEPS = [
   ['add: --file NOTES.md', (r) =>
     captureToFile(r, { filePath: '.planning/NOTES.md', body: 'A raw note, verbatim.', today: TODAY,
       sensitivePrompt: keep })],
-  ['checkpoint: decisions + questions', (r) =>
-    captureCheckpointContext(r, { decisions: ['Keep the store opt-in'], questions: ['Who owns the key?'] })],
   ['drain: defer one entry', async (r) => {
     const { i } = await inboxIndex(r, 'Faster status output');
     return applyDispositionToFile(r, '.planning/ISSUES-INBOX.md',
@@ -238,8 +235,6 @@ const FRESH_STEPS = [
     promoteToBugs(r, { block: '## Fresh bug\n\nSomething broke.\n\n---\n' })],
   ['fresh: add --bug (BUGS.md created by the promote above)', (r) =>
     captureToBugs(r, { body: 'Second bug.', today: TODAY, sensitivePrompt: keep })],
-  ['fresh: checkpoint question with no OPEN-QUESTIONS.md', (r) =>
-    captureCheckpointContext(r, { questions: ['Where do questions go in a new project?'] })],
 ];
 
 function resolverResults(planningDir) {
