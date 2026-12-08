@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal before and after</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical before/after diagram for the person who owns the tool
+   IDEA an annual-report spread: one big plate, the parts that stay printed in black, the change in vermilion
+   PICTURE one fixed map of a piece of work moving from you to your code; Before/After/Both toggles what sits around the fixed parts
+   COLOUR white ground, black ink for what stays, grey ghost for what goes, vermilion #ff4a1c for what is new
+   TYPE Sofia Sans Condensed 800 + Instrument Sans
+   LAYOUT title and toggle across the top, the plate full width beneath, then three columns: stays / goes / new */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3efec);--soft:light-dark(#5d5d5d,#b3aaa5);--ghost:light-dark(#9a9a9a,#7a716c);--line:light-dark(#d9d9d9,#3a302b);--new:light-dark(#e63a10,#ff6a40);--newbg:light-dark(#fff0eb,#2a140d);--panel:light-dark(#f6f6f6,#1c1512)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);text-wrap:balance;max-width:20ch}
+h2{font-size:26px;margin-bottom:10px}
+.top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:end;justify-content:space-between}
+.lede{max-width:62ch;margin:12px 0 0;color:var(--soft)}
+.tog{display:flex;border:1.5px solid var(--ink);border-radius:999px;padding:3px;gap:2px}
+.tog button{font:600 15px "Instrument Sans",sans-serif;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+.tog button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tog button:focus-visible{outline:3px solid var(--new);outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;margin:18px 0 0;font-size:14px;color:var(--soft)}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:26px;height:14px;border-radius:3px;display:inline-block}
+.sw.s{border:2.5px solid var(--ink)}
+.sw.g{border:1.5px dashed var(--ghost)}
+.sw.b{background:var(--new)}
+.sw.t{border:2px dashed var(--new);background:var(--newbg)}
+.plate{margin-top:22px;overflow-x:auto;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);padding:10px 0}
+.plate svg{display:block;width:100%;min-width:900px;height:auto}
+svg text{font-family:"Instrument Sans",sans-serif;fill:var(--ink)}
+svg .h{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;font-size:19px}
+svg .t{font-size:13px}
+svg .sm{font-size:12px;fill:var(--soft)}
+svg .lbl{font-size:12px;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.stay rect{fill:var(--bg);stroke:var(--ink);stroke-width:2.5}
+.stay line,.stay path{stroke:var(--ink);stroke-width:2;fill:none}
+.gone rect{fill:var(--bg);stroke:var(--ghost);stroke-width:1.5;stroke-dasharray:5 4}
+.gone line,.gone path{stroke:var(--ghost);stroke-width:1.5;fill:none;stroke-dasharray:5 4}
+.gone text{fill:var(--ghost)}
+.gone .lbl{fill:var(--ghost)}
+.new rect.b{fill:var(--new);stroke:var(--new);stroke-width:2}
+.new rect.d{fill:var(--newbg);stroke:var(--new);stroke-width:2;stroke-dasharray:6 4}
+.new line,.new path{stroke:var(--new);stroke-width:2;fill:none}
+.new .lbl{fill:var(--new)}
+.on{fill:#fff}
+.gone,.new,.v-before,.v-after{transition:opacity .35s}
+@media (prefers-reduced-motion:reduce){.gone,.new,.v-before,.v-after{transition:none}}
+svg[data-v=before] .new,svg[data-v=before] .v-after{opacity:0}
+svg[data-v=after] .gone,svg[data-v=after] .v-before{opacity:0}
+svg[data-v=both] .gone{opacity:.55}
+svg[data-v=both] .v-before{opacity:0}
+.cap{font-size:14px;color:var(--soft);margin:10px 0 0;max-width:80ch}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:8px}
+.col{border-top:4px solid var(--ink);padding-top:14px}
+.col.g{border-color:var(--ghost)}
+.col.n{border-color:var(--new)}
+.col ul{list-style:none;margin:0;padding:0}
+.col li{padding:9px 0;border-bottom:1px solid var(--line)}
+.col li b{display:block;font-weight:600}
+.col li small{color:var(--soft);font-size:13px;display:block}
+.tag{font-size:12px;font-weight:600;border-radius:3px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.tag.b{background:var(--new);color:#fff}
+.tag.t{border:1.5px dashed var(--new);color:var(--new)}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;background:var(--panel)}
+.notes p{margin:0 0 10px;max-width:62ch}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.notes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.tog button{padding:0 14px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Signal stops running a process and starts guarding the build</h1>
+      <p class="lede">One piece of work, from your idea to your code. The black parts are in both versions and never move. Grey is the six-phase Signal still in the plugin today. Vermilion is what the cut-down plan adds.</p>
+    </div>
+    <div class="tog" role="group" aria-label="Which version to show">
+      <button type="button" id="vb" data-v="before" aria-pressed="false">Before</button>
+      <button type="button" id="vo" data-v="both" aria-pressed="true">Both</button>
+      <button type="button" id="va" data-v="after" aria-pressed="false">After</button>
+    </div>
+  </div>
+  <div class="key">
+    <span><i class="sw s"></i>Stays in both</span>
+    <span><i class="sw g"></i>Goes away (archived, not deleted)</span>
+    <span><i class="sw b"></i>New, already built</span>
+    <span><i class="sw t"></i>New, still to build</span>
+  </div>
+
+  <figure style="margin:0">
+  <div class="plate">
+  <svg id="map" data-v="both" viewBox="0 0 1200 660" role="img" aria-label="Before and after map of Signal. You, Claude Code doing the build, the passing-tests gate, your code and your records stay in place. The six phases, tiers, decision queue, attention setting, extra review rounds, 26 helper agents and the JSON work store go away. New: shaping and sizing the work with you, showing open problems before the build, a sprint that builds several items in a row, one fresh review, checking that leftovers were filed, and simpler records.">
+    <defs>
+      <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+      <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff4a1c"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#9a9a9a"/></marker>
+    </defs>
+
+    <!-- ===== GOES AWAY (before only) ===== -->
+    <g class="gone">
+      <!-- tiers -->
+      <rect x="220" y="30" width="170" height="64" rx="6"/>
+      <text class="h" x="305" y="58" text-anchor="middle">Pick a tier</text>
+      <text class="sm" x="305" y="78" text-anchor="middle">Sketch · Feature · Spike · Full</text>
+      <line x1="170" y1="62" x2="216" y2="62" marker-end="url(#ag)"/>
+      <!-- six phases strip -->
+      <rect x="420" y="30" width="100" height="44" rx="6"/><text class="t" x="470" y="57" text-anchor="middle">1 Discuss</text>
+      <rect x="530" y="30" width="100" height="44" rx="6"/><text class="t" x="580" y="57" text-anchor="middle">2 Plan</text>
+      <rect x="640" y="30" width="100" height="44" rx="6"/><text class="t" x="690" y="57" text-anchor="middle">3 Execute</text>
+      <rect x="750" y="30" width="100" height="44" rx="6"/><text class="t" x="800" y="57" text-anchor="middle">4 Verify</text>
+      <rect x="860" y="30" width="100" height="44" rx="6"/><text class="t" x="910" y="57" text-anchor="middle">5 Review ↻</text>
+      <rect x="970" y="30" width="100" height="44" rx="6"/><text class="t" x="1020" y="57" text-anchor="middle">6 Ship</text>
+      <line x1="390" y1="52" x2="416" y2="52" marker-end="url(#ag)"/>
+      <text class="lbl" x="745" y="94" text-anchor="middle">six gates, each can stop and wait for you</text>
+      <line x1="680" y1="74" x2="680" y2="246" marker-end="url(#ag)"/>
+      <text class="lbl" x="688" y="130">step 3 is the build</text>
+      <!-- extra review rounds -->
+      <text class="lbl" x="910" y="114" text-anchor="middle">review rounds repeat</text>
+      <!-- decision queue -->
+      <rect x="20" y="150" width="160" height="62" rx="6"/>
+      <text class="h" x="100" y="176" text-anchor="middle">Decision queue</text>
+      <text class="sm" x="100" y="196" text-anchor="middle">parked from every phase</text>
+      <line x1="100" y1="150" x2="100" y2="138" marker-end="url(#ag)"/>
+      <!-- attention dial -->
+      <rect x="1090" y="30" width="96" height="64" rx="6"/>
+      <text class="t" x="1138" y="56" text-anchor="middle">Attention</text>
+      <text class="t" x="1138" y="74" text-anchor="middle">setting</text>
+      <!-- helper agents -->
+      <rect x="460" y="380" width="230" height="56" rx="6"/>
+      <text class="h" x="575" y="404" text-anchor="middle">26 helper agents</text>
+      <text class="sm" x="575" y="423" text-anchor="middle">researchers, planners, verifiers…</text>
+      <line x1="575" y1="378" x2="575" y2="336" marker-end="url(#ag)"/>
+      <!-- status/resume -->
+      <rect x="20" y="360" width="170" height="56" rx="6"/>
+      <text class="t" x="105" y="384" text-anchor="middle">Status and resume</text>
+      <text class="sm" x="105" y="402" text-anchor="middle">two separate commands</text>
+    </g>
+
+    <!-- ===== NEW (after only) ===== -->
+    <g class="new">
+      <!-- shape & size -->
+      <rect class="b" x="210" y="120" width="210" height="96" rx="6"/>
+      <text class="h on" x="315" y="146" text-anchor="middle">Shape and size it with you</text>
+      <text class="t on" x="315" y="168" text-anchor="middle">what, the checks, files it will touch</text>
+      <text class="t on" x="315" y="188" text-anchor="middle">3 sizes: as asked / deeper / higher</text>
+      <text class="t on" x="315" y="206" text-anchor="middle">you pick one</text>
+      <path d="M150 132 Q180 150 206 160" marker-end="url(#an)"/>
+      <!-- can it check itself -->
+      <rect class="d" x="210" y="226" width="210" height="44" rx="6"/>
+      <text class="t" x="315" y="253" text-anchor="middle">Can it check its own work?</text>
+      <!-- open problems -->
+      <rect class="b" x="210" y="284" width="210" height="62" rx="6"/>
+      <text class="h on" x="315" y="310" text-anchor="middle">Open problems shown first</text>
+      <text class="t on" x="315" y="330" text-anchor="middle">fix each, or say why not</text>
+      <line x1="420" y1="300" x2="476" y2="290" marker-end="url(#an)"/>
+      <line x1="315" y1="532" x2="315" y2="350" marker-end="url(#an)"/>
+      <text class="lbl" x="322" y="420">reads open bugs,</text>
+      <text class="lbl" x="322" y="436">limits, follow-ups</text>
+      <!-- sprint loop -->
+      <rect class="d" x="456" y="140" width="204" height="70" rx="6"/>
+      <text class="h" x="558" y="164" text-anchor="middle">Sprint ↻</text>
+      <text class="sm" x="558" y="183" text-anchor="middle">several items sized at once,</text>
+      <text class="sm" x="558" y="199" text-anchor="middle">then built in a row, unattended</text>
+      <line x1="520" y1="212" x2="520" y2="246" marker-end="url(#an)"/>
+      <!-- one review -->
+      <rect class="d" x="740" y="380" width="200" height="72" rx="6"/>
+      <text class="h" x="840" y="406" text-anchor="middle">One fresh review</text>
+      <text class="sm" x="840" y="426" text-anchor="middle">each bug needs a failing test</text>
+      <text class="sm" x="840" y="443" text-anchor="middle">one fix round, rest filed</text>
+      <path d="M690 336 Q720 380 736 396" marker-end="url(#an)"/>
+      <!-- after-build checks -->
+      <rect class="b" x="960" y="380" width="226" height="96" rx="6"/>
+      <text class="h on" x="1073" y="406" text-anchor="middle">After the build, checks</text>
+      <text class="t on" x="1073" y="428" text-anchor="middle">leftovers it named are filed</text>
+      <text class="t on" x="1073" y="446" text-anchor="middle">"never/always" rules still true</text>
+      <text class="t on" x="1073" y="464" text-anchor="middle">files outside the list explained</text>
+      <line x1="1073" y1="476" x2="1073" y2="528" marker-end="url(#an)"/>
+      <line x1="1098" y1="338" x2="1098" y2="376" marker-end="url(#an)"/>
+      <text class="lbl" x="1080" y="506">files them</text>
+      <!-- sweep -->
+      <rect class="d" x="1010" y="140" width="176" height="64" rx="6"/>
+      <text class="t" x="1098" y="166" text-anchor="middle">Whole-code sweep</text>
+      <text class="sm" x="1098" y="186" text-anchor="middle">now and then</text>
+      <line x1="1098" y1="204" x2="1098" y2="244" marker-end="url(#an)"/>
+      <!-- capture -->
+      <rect class="d" x="20" y="440" width="170" height="56" rx="6"/>
+      <text class="t" x="105" y="464" text-anchor="middle">/sig:add</text>
+      <text class="sm" x="105" y="482" text-anchor="middle">straight into the backlog</text>
+      <line x1="105" y1="496" x2="105" y2="528" marker-end="url(#an)"/>
+      <!-- where we are -->
+      <rect class="d" x="460" y="470" width="230" height="44" rx="6"/>
+      <text class="t" x="575" y="497" text-anchor="middle">One "where we are" page</text>
+      <!-- codebase page -->
+      <rect class="d" x="740" y="470" width="200" height="44" rx="6"/>
+      <text class="t" x="840" y="497" text-anchor="middle">Codebase page, from the code</text>
+    </g>
+
+    <!-- ===== STAYS (both) ===== -->
+    <g class="stay">
+      <rect x="20" y="30" width="150" height="104" rx="6"/>
+      <text class="h" x="95" y="74" text-anchor="middle">You</text>
+      <text class="sm" x="95" y="96" text-anchor="middle">an idea, a bug,</text>
+      <text class="sm" x="95" y="112" text-anchor="middle">a feature</text>
+
+      <rect x="460" y="250" width="230" height="86" rx="6"/>
+      <text class="h" x="575" y="282" text-anchor="middle">Claude Code builds it</text>
+      <text class="t" x="575" y="304" text-anchor="middle">tests first, works alone,</text>
+      <text class="t" x="575" y="322" text-anchor="middle">stops only for scope or risk</text>
+
+      <rect x="770" y="250" width="200" height="86" rx="6"/>
+      <text class="h" x="870" y="282" text-anchor="middle">No passing tests,</text>
+      <text class="h" x="870" y="304" text-anchor="middle">no commit</text>
+      <text class="sm" x="870" y="324" text-anchor="middle">a check a program can fail</text>
+      <line x1="690" y1="293" x2="766" y2="293" marker-end="url(#ak)" color="currentColor"/>
+
+      <rect x="1010" y="250" width="176" height="86" rx="6"/>
+      <text class="h" x="1098" y="290" text-anchor="middle">Your code</text>
+      <text class="sm" x="1098" y="312" text-anchor="middle">the project itself</text>
+      <line x1="970" y1="293" x2="1006" y2="293" marker-end="url(#ak)"/>
+
+      <rect x="20" y="532" width="1166" height="108" rx="6"/>
+      <text class="h" x="40" y="562">Your project's records</text>
+      <text class="sm" x="40" y="582">what's planned, what's broken, what was done and why</text>
+      <!-- the label inside records changes -->
+      <g class="gone"><text class="t" x="460" y="566">Before: JSON work store, lists generated from it (the production project still runs on it)</text></g>
+      <g class="new">
+        <text class="t" x="460" y="596" style="fill:var(--new)">After: work items in GitHub Issues (idea, bug, feature, one "ready" marker, a sprint = a milestone)</text>
+        <text class="t" x="460" y="616" style="fill:var(--new)">plain .md files for what the code is and why · backlog ranked by real harm to users first</text>
+      </g>
+    </g>
+  </svg>
+  </div>
+  <figcaption class="cap">Read it left to right: you hand over a piece of work, it is shaped, built, gated by passing tests, and lands in your code, with the records underneath feeding the build and catching what is left over. Switch to Before or After to see each version alone.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="cols">
+    <div class="col">
+      <h2>Stays put</h2>
+      <ul>
+        <li><b>You hand over the work</b><small>an idea, bug or feature</small></li>
+        <li><b>Claude Code does the building</b><small>Signal never had a better builder; the tests showed plain Claude Code builds as well</small></li>
+        <li><b>No passing tests, no commit</b><small><code>check-commit-test-run.js</code>, built 2026-11-03</small></li>
+        <li><b>Your code</b><small>where the work lands</small></li>
+        <li><b>Your project's records</b><small>still there, still read and written; only where work items live changes</small></li>
+      </ul>
+    </div>
+    <div class="col g">
+      <h2>Goes away</h2>
+      <ul>
+        <li><b>Six phases</b><small>discuss, plan, execute, verify, review, ship; frozen until the production project moves off them</small></li>
+        <li><b>Tiers</b><small>sketch / feature / spike / full; replaced by sizing the job</small></li>
+        <li><b>Decision queue and attention setting</b><small>no parked questions; it stops only for scope or something hard to undo</small></li>
+        <li><b>Review rounds that repeat</b><small>added time and money, not better code</small></li>
+        <li><b>Most of the 26 helper agents</b><small>which ones stay is decided by tracing what the kept commands use</small></li>
+        <li><b>JSON work store</b><small>plain files did as well or better</small></li>
+      </ul>
+    </div>
+    <div class="col n">
+      <h2>New</h2>
+      <ul>
+        <li><b>Shape and size with you</b><span class="tag b">built</span><small>checks and expected files written before code; three sizes, you pick</small></li>
+        <li><b>Open problems shown before the build</b><span class="tag b">built</span><small><code>show-open-items.js</code></small></li>
+        <li><b>After-build checks</b><span class="tag b">built</span><small>leftovers filed, rules kept, stray files explained; <code>check-limits-filed.js</code></small></li>
+        <li><b>Sprint</b><span class="tag t">next</span><small>size several items in one sitting, build them in a row while you're away</small></li>
+        <li><b>Can it check its own work?</b><span class="tag t">to build</span><small>if not, making it checkable is the first job</small></li>
+        <li><b>One fresh review, one fix round</b><span class="tag t">to build</span></li>
+        <li><b>Whole-code sweep now and then</b><span class="tag t">to build</span><small>via the separate <code>/prose:audit</code>; how often is still open</small></li>
+        <li><b>Simpler records</b><span class="tag t">to build</span><small>GitHub Issues for work, <code>/sig:add</code> straight in, one "where we are" page, a codebase page made from the code, ranking by real impact</small></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="band notes"><div class="wrap" style="display:contents">
+  <div>
+    <h2>Why the change</h2>
+    <p>Three tests against plain Claude Code on a real project: plain built as well, about four times faster, for under a third of the cost. The one failure every version shared, Signal included: the agent didn't look at known open problems before building on top of them, and named limits in its last message without filing them anywhere.</p>
+    <p>So the new Signal spends its effort on three things: shaping the work with you up front, forcing the records to be read before a build and written after it, and keeping the backlog ranked.</p>
+  </div>
+  <div>
+    <h2>What this picture is, and isn't</h2>
+    <p>"After" means the cut-down plan in <code>.planning/SLIM-SIGNAL.md</code> is done, steps 1 to 4. It is not a 2.0 release: that waits for plenty of real use showing it works.</p>
+    <p>Still open in the plan: how an open problem is matched to the files a build touches, how old is too old for a sweep, and how a decision gets marked as one that needs a test. The final list of commands is not drawn because the plan leaves it to the trace of what the kept commands use.</p>
+  </div>
+</div></section>
+
+<script>
+{
+  const map = document.getElementById('map');
+  const btns = document.querySelectorAll('.tog button');
+  const set = v => {
+    map.dataset.v = v;
+    btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+    try { localStorage.setItem('sig-ba-view', v); } catch (e) {}
+  };
+  btns.forEach(b => b.addEventListener('click', () => set(b.dataset.v)));
+  let saved = null;
+  try { saved = localStorage.getItem('sig-ba-view'); } catch (e) {}
+  if (saved === 'before' || saved === 'after' || saved === 'both') set(saved);
+}
+</script>
+</body>
+</html>
