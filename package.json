@@ -1,6 +1,6 @@
 {
   "name": "signal",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "description": "A Claude Code plugin that makes the agent read the known open problems before it builds and file what it leaves open after, so the next build finds it.",
   "type": "module",
   "engines": {
