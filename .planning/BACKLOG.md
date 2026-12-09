@@ -13,19 +13,6 @@ Two details worth copying with it: the population list is **kept next to the thi
 
 Reference: `evals/helpers.ts` in that repo. Not a straight port — Signal has no tool-call event stream to assert against — but the population-assertion shape transfers to `tools/` flags directly.
 
-### Since the snapshot — what shipped (reconciliation, 2026-07-19) · SIG-144 · closed (rejected)
-
-**Status:** closed 2026-10-15 (rejected)
-
-The snapshot was captured 2026-07-04; four of its clusters have since closed or opened as real Epics. Condensed here so the living list below carries only still-open work (the full snapshot is archived, nothing lost).
-
-- **Sprint 0 — Close the loop outward:** the M5 usage-signal gate was **lifted 2026-07-15** (4 non-Signal users onboarded, positive reception); M4.5 formally closed. Ongoing tester feedback folds in as it arrives. The deliberate second-dogfood hedge (**A2**) is no longer blocking — it can run opportunistically for extra signal.
-- **Sprint 1 — Trust hardening: shipped.** `/sig:resume` Epic-prefix resolver + origin-drift detection + capture-pipe guards + SessionStart-resume hook smoke test (**v0.1.5 / M4.5.E10**); STATE-frontmatter write-guard + drain-convergence + `/sig:add` footer/title guards (**v0.1.6**). Also landed: STATE per-command refresh across the non-EXECUTE commands, `references/hooks-api.md`, `/sig:doctor` upgrade diagnostics (**A4**), and the standing trigger **WATCHLIST** (**A1**, now living in `ISSUES-INBOX.md`).
-- **Sprint 3 — Memory & doc-runtime: in progress.** Canonical doc-model + STATE/inbox eviction (**M5.E1**), auto-sensing `/sig:migrate-memory` (**M5.E2**), and the living `BACKLOG.md` + auto `/sig:index` + all-docs hygiene + append-log eviction (**M5.E3**, in flight). Residual items are carried below.
-- **Epic-native flow** (committed 2026-07-05, not a 2026-07-04 cluster) shipped as **v0.1.7 / M4.5.E11** — `--epic` first-class + per-Epic calibration.
-
-Still-open roadmap follows, in sprint sequence.
-
 ### More places Jev can decide — where code cannot, and only after measuring · **roadmap** · medium · *filed 2026-09-26 from `M6.E3` EXECUTE* · SIG-149
 
 **Status:** triaged (T)
@@ -47,28 +34,6 @@ Candidates, from `analysis/TYPESAFE-JEV-ASSESSMENT.md` §3, in its order:
 5. Later, once there is data: `/sig:drive` adopt/queue/halt routing, `/sig:calibrate` tier pick.
 
 **Not candidates:** anything numeric (counts, dates) — Jev's documented weak spots.
-
-### DISCUSS silently auto-adopts irreversible decisions at `unattended` · **roadmap** · small · **filed 2026-09-03** · SIG-151 · closed (fixed)
-
-**Status:** closed 2026-10-31 (fixed)
-
-*Plain: at `unattended`, DISCUSS decides everything for you — including the calls you can't take back.*
-
-**Split out of `M6.E6` at DISCUSS (`D-M6E6-2`), not deferred out of it.** `discuss.md` §4 at
-`unattended` selects the recommended option for **every** gray area without asking and batch-approves
-at the end. That is auto-adopt with no reversibility routing: a `painful` or `irreversible` decision
-is adopted on the same footing as a naming choice.
-
-`M6.E6` builds the router (`D-M6E6-3`, `D-M6E6-4`) but wires it to `/sig:drive`, where deferral has a
-cost today. Applying it here is a **behaviour change** for anyone running `--auto` or `unattended`
-DISCUSS — narrowing what gets adopted silently — and bundling it into a wiring Epic would have meant
-two things to review and two ways to be wrong.
-
-**Trigger:** `M6.E6` ships and its queue has entries a person actually answered. That is the evidence
-that the routing rule works before it is pointed at a command people already rely on.
-
-⚠ **Do not fix this by adding a dial.** The routing vocabulary already exists (calibration's
-reversibility terms); a fourth knob beside `tier` / `gate_strictness` / `attention` is `B75`.
 
 ### A stated ladder: convention → lint, with a grandfather list · **roadmap** · medium · **filed 2026-09-01** · SIG-153
 
@@ -214,45 +179,6 @@ advisory**, and `CLAUDE.md`'s current-state section has grown to many screens re
 ⚠ **Not obviously right for Signal, and the assessment says so:** a budget that fires on a file which
 *should* have grown is a nag, and this repository has a standing rule against gates that get rationalized
 past. Consider advisory-with-a-number before hard-failing.
-
-### Drive `/sig:drive` end-to-end through a real Epic · **verification** · small · **filed 2026-09-01** · SIG-163 · closed (fixed)
-
-**Status:** closed 2026-10-08 (fixed)
-
-*Plain: the command that runs the whole workflow has never been watched doing a full run.*
-
-**`/sig:drive` shipped in `v0.1.31` and no record shows it driving an Epic from DISCUSS to PR-open.**
-That absence is what produced `B113`: the loop ceiling's argument was missing at the only call site,
-and the two-argument call could only ever return `loop-unknown` at `VERIFY` and `REVIEW`. It was found
-by *reading* the call site three weeks after ship, not by running it — *shipped-but-never-run*, the
-class this repository already names its best defect predictor (`analysis/UNREACHED-MECHANISM-ANALYSIS.md`).
-
-**`B113`'s fix is verified against the module and the documented call site, and NOT by a live run** —
-that limitation is written at the bug row rather than implied, and this row is the obligation it
-creates. Two further mechanisms in the same area are unexercised for the same reason: nothing outside
-tests writes to the decision queue, and the queue advisory shipped as a read half only (`#216`).
-
-*Done-when:* one Epic runs under `/sig:drive` end-to-end, and the run reports (a) which phases it
-advanced unattended, (b) every halt with its `reason`, and (c) whether a `loop-ceiling` halt was ever
-reached rather than a `loop-unknown` one. **A run that halts on `loop-unknown` means `B113` is not
-actually fixed**, whatever the tests say.
-
-⚠ **Not on a production project** — `examples/sandbox/` exists precisely because production repos are
-not test beds (`M5.E19`).
-
-**Partially answered 2026-09-04, and NOT discharged.** A `/sig:drive` run on the Signal repo drove
-`M6.E6` from **VERIFY through SHIP**. It reports all three: **(a)** it advanced VERIFY→REVIEW
-unattended (one phase; REVIEW→SHIP ran only after the user said proceed); **(b)** one halt, at SHIP,
-`reason: floor`, naming `ship-pr` and `ship-retro`; **(c)** **no `loop-unknown` halt occurred** —
-`loopStatusFor` was passed at both `VERIFY` and `REVIEW`, both returned `count: 0, ceiling: 3`, and
-`canProceedUnattended` returned `proceed: true`. **`B113` is now empirically fixed, not just fixed
-against the module.** The two other unexercised mechanisms named above are also settled: the decision
-queue took its **first write outside `tests/`** (`Q-M6E6-1`), and the advisory's read half now has a
-writer to read.
-
-**Why this stays open:** the row's body asks for a run *"from DISCUSS to PR-open"*, and this one
-started at `VERIFY` — DISCUSS, PLAN and EXECUTE were completed by earlier sessions. Four of seven
-phases is not end-to-end. *Remaining done-when:* one Epic driven from **DISCUSS**.
 
 ### The row that doesn't know what the platform already does · **roadmap** · small · **filed 2026-08-25** · SIG-164
 
@@ -615,24 +541,6 @@ nothing in Signal picks what to work on (§5.5); (4) a completeness gap in
 covered the runtime's fan-out half and never its loop half, and the verdict transfers unchanged.
 **No new build item is proposed and the sequencing does not change.***
 
-### Since the re-audit — what M5.E7 changed (reconciliation, 2026-07-26) · SIG-187 · closed (rejected)
-
-**Status:** closed 2026-10-15 (rejected)
-
-**The BR-8 re-audit ran and closed** (Epic **M5.E7**, 2026-07-25→26). Deliverable:
-[`../analysis/SIGNAL-V2-ROADMAP.md`](../analysis/SIGNAL-V2-ROADMAP.md). It gave **45 candidates a
-verb** — **11 distinct builds** (+1 re-homed = **12 work items landed below**), 16 continue,
-19 abandon — and the sprint list below is reconciled against it.
-**Where a sprint entry and the roadmap disagree, the roadmap governs.**
-
-Four rows below were also **shipped and never marked** (this file's stamp predated M5.E6's
-2026-07-25 release); they are struck in place.
-
-> ⚠ **`B39` applies to every trigger in this file.** The trigger-watchlist walk it describes
-> **has never run** — `ISSUES-INBOX.md:1407` instructs `/sig:plan` to walk the conditions at each
-> drain, and `grep -ril "watchlist" commands/ tools/` returns nothing. **Until M5.E9 lands, a
-> trigger here is a note, not an enforcement.**
-
 ### M5.E20 — The other two shapes of "shipped but never run" *(renumbered from `M5.E16`, 2026-08-09)* · SIG-192
 
 **Status:** triaged (T)
@@ -933,25 +841,6 @@ Are 4 tiers (SKETCH / FEATURE / SPIKE / FULL) the right number? Checked against 
 **Tag:** roadmap
 Hook-driven context discipline (planning-with-files lineage). **2-Action Rule** — prompt-shaped; *trigger:* M5.E8 lands + one measured instance of executor context drift. **✅ Checked and declined 2026-07-28 (D-M5E13-6): first half fired, second half not met — no instance of executor context drift has been recorded.** RE-PARKED; *promote on:* the first recorded instance in any Signal REVIEW. *Review by:* **2026-10-31**. **PostToolUse `PROFILE.md` re-read** — deterministic, so measurement does not gate it, but no bug traces to PROFILE drift; *trigger:* first recorded instance of a command acting on a stale tier. **Findings-quarantine for untrusted web content** — ⚠ **the highest-severity parked item in this file.** Signal's researcher agents *do* call `WebSearch`/`WebFetch` with no protection against fetched content carrying instructions. **No incident is recorded, so by the rules it stays parked** — flagged so a low verb is not read as low risk. *Trigger:* first injection-shaped finding in any Signal REVIEW, or a credible ecosystem report. **⚠ Restored by M5.E7 REVIEW (2026-07-26) — the audit's own recommendation was dropped between documents:** `M5.E7-DISPOSITIONS.md` §7 called this *"the biggest risk in this table"* and said plainly — *"if you want one `continue` promoted to `build` on precaution rather than evidence, make it that one."* The roadmap renders it as an open question and this file as a flagged park; **neither carries the recommendation.** The verb is unchanged and the promote/park call is Brett's — but the audit's advice should reach him as advice. **Note the trigger's own weakness:** both conditions require someone to *notice*, and per `B39` nothing evaluates them; unlike every other parked item, being late here has a **safety** cost rather than an opportunity cost.
 
-### Parked — the trigger watchlist *(not sprint material)* · SIG-230 · closed (rejected)
-
-**Status:** closed 2026-10-15 (rejected)
-
-These stay trigger-gated; the standing **WATCHLIST** entry (A1) in `ISSUES-INBOX.md` checks their promote-back conditions at every `/sig:plan` drain. **Tag:** hygiene (except the PREPARE-phase item, which is roadmap).
-
-- **E1 Slices 3–5** — Linux/WSL install matrix + versioning policy + validator hardening. *Trigger:* a platform tester volunteers.
-- **E3 contribution scaffolding** — *Triggers:* a/b/c in its entry.
-- ~~**Synthesizer validator-side check** — *Trigger:* 2+ regressions by 2026-08-23~~ — **CLOSED 2026-07-25: trigger did not fire, evidence-backed.** Checked during M5.E7 (Brett-approved). **Zero** regressions in the window: none in `BUGS.md`, none in any retro, no fix commits touching `embedSection` since the 2026-05-23 deferral (its files were touched once, by unrelated M5.E3 born-on-v3 work). **The zero is informative, not vacuous** — `tests/synthesizer-regression.test.js` + `tests/landscape.test.js` carry a dedicated regression guard (24 `embedSection` references, plus `tests/fixtures/synthesizer-bug-r1/`) that has run green in every suite execution, so the code was continuously exercised rather than merely untouched. The deferral decision was correct and the build condition never arose. *Closed by decision rather than allowed to lapse at the date — the corpus's only dated expiry, and letting it pass unobserved would have been exactly the "no cut decision was ever recorded" failure this Epic catalogued against five un-cut ports.*
-- **`/sig:doctor` helper-script split** — deferred refactor.
-- **`docs/map` Stages 2/3** — the deeper map-refresh protocol.
-- **GitHub Issues full setup** — *Trigger:* first live external tester — **FIRED 2026-07-15 and never acted on.** M5.E7 flagged this as the clearest instance of `B39`: a trigger that fires, is recorded as fired, and promotes nothing, across ≥2 `/sig:plan` drains. **Forcing the call is an M5.E9 deliverable** — promote it, or re-park it with a *new written trigger and a date*. Silence is not a decision.
-- **Dependency and release currency** *(roadmap; new 2026-07-26)* — is the user's stack moving underneath them? (Brett's worked example: Node's middleware→proxy transition — which versions to use.) **The item furthest from Signal's existing shape**: it needs a live external data source (registry / changelog / advisory reads) Signal has never had, which means network I/O, caching, and a staleness model. *Trigger:* **M5.E12 lands** (shared "watch an external surface" machinery), **or** a Signal-built project ships on a deprecated API and it is recorded.
-- **Cross-install telemetry bolt-on** *(roadmap; new 2026-07-26)* — pool performance data across Signal installs to improve the harness over time. Mass-market palatability **explicitly waived** by Brett, so consent is a design parameter, not a blocker. ⚠ **Hard ordering constraint: M5.E8 first** — you cannot pool across installs what you cannot measure in one; backwards it collects noise at scale. Honest caution: at 7-of-12 adherence, **four users will show nothing for a long while.** A compounding asset, not a near-term signal. *Trigger:* M5.E8 lands and local measurement is repeatable. **✅ Checked and declined 2026-07-28 (D-M5E13-6).** Both halves arguably fired — M5.E8 landed and the harness is re-runnable — **and it is re-parked anyway, on the item's own stated caution:** with four users there is nothing to pool, and the entry itself says they *"will show nothing for a long while."* Building now collects noise and burns the consent design early. **RE-PARKED**; *promote on:* **ten or more non-Signal users**, or the local harness has produced **five verdicts** worth comparing. *Review by:* **2026-12-31**.
-- **`subagent-driven-development`'s five-round breaker + `BLOCKED` propagation** *(roadmap; new 2026-07-26)* — the mechanism Signal was actually reaching for when it queued `<HARD-GATE>`. 1,063 lines upstream, sized **L**, prompt-shaped. *Trigger:* M5.E8 lands. **✅ Checked and declined 2026-07-28 (M5.E13 DISCUSS, D-M5E13-6) — and this one is a re-park *against* its trigger as written, so the reasoning is recorded rather than assumed.** The trigger reads *"M5.E8 lands"* full stop, and M5.E8 landed. But both of its neighbours in this section read *"M5.E8 lands **and** a measured run shows X"* — **this trigger is read as having lost its second half.** Landing the measurement establishes that a thing *can* be checked; it is not evidence the problem exists. This is a breaker for agents that loop without converging, and **Signal has no recorded instance of that happening** — 1,063 lines of port against an unobserved failure. **RE-PARKED**; *promote on:* one measured run where an agent loops past **three rounds** without converging, **or** any Epic where an executor visibly stalls. *Review by:* **2026-10-31** regardless. **If this re-park is wrong, it is wrong in a recorded, dated, arguable way — which is the outcome `B39` exists to force.**
-- **gstack `/cso` Phase 8 — skill supply chain** *(roadmap; new 2026-07-26)* — carved out of the abandoned security port. *Trigger:* first report of a malicious or tampered skill in any Claude Code plugin ecosystem.
-- **PREPARE-phase early-promotion triggers** *(roadmap)* — 3 conditions; can also fire from lived signal ahead of the upstream-phases work.
-- **STATE auto-update Options B/C** (git hook / compute-on-read) — *Trigger:* Option A discipline demonstrably fails.
-
 ### CLAUDE.md version headline: derive at release, check as backstop · SIG-231
 
 **Status:** triaged (T)
@@ -1087,12 +976,6 @@ Open question this does not answer: which Signal document should carry a bound. 
 
 closeEpic can return {aborted: 'sensitive-data-pending'} when pr/release text trips the scrub (added M6.E11 review 3). ship.md §6.8 lists four outcomes, not this one. Probed: PR numbers/URLs and version strings do not trip it, so unlikely. Fix: one line, nothing changed; ask keep/abort.
 
-### aborted store discharge still labels rows discharged · SIG-253 · closed (stale)
-
-**Status:** closed 2026-10-07 (stale)
-
-backlog.js dischargeInStore returns results whose rows say status: discharged alongside written:false and aborted. Unreachable today (acknowledgeSensitive:true is passed). Fix: mark rows not written on abort, or drop the guard as dead code.
-
 ### anti-rationalization-forms.md repeats its Discipline section; commands/add.md is listed three times · SIG-256
 
 **Status:** triaged (T)
@@ -1104,26 +987,6 @@ Seen 2026-10-01 during M6.E12 EXECUTE. plugin/references/anti-rationalization-fo
 **Status:** triaged (T)
 
 Found 2026-10-03 on the second outside-Signal /sig:advise run (eval-project, run 1). The maintainer picked priority 1 AND a four-step order (1, then a polish batch, then versioning work, then a DISCUSS). recordChoice can record one pick only, so the agent recorded it as "Something else" with its own summary of the order — the advisory now reads as a miss although priority 1 was picked. For the outcome oracle (D-M6E12-12) count that run as priority 1. Fix: an optional `order` recorded alongside the pick.
-
-### No path turns the work store on for a new project any more (the v1 enable script was retired in M6.E13) · SIG-274 · closed (fixed)
-
-**Status:** closed 2026-10-11 (fixed)
-
-Found 2026-10-04 at M6.E13 t6.2. The only path that turns a store on is node tools/work-migrate.mjs (v1, maintainer script). After M6.E13 the v2 library refuses writes on a v1 store, so a project that enables the store gets one it cannot use until it runs tools/work-migrate-v2.mjs too. Belongs with the other-projects Epic (/sig:docs-migrate), but the gap is real from this release.
-
-Update 2026-10-04 (M6.E13 t8.1): the v1 enable script tools/work-migrate.mjs was retired in M6.E13 t7.4, so no path turns a store on at all now — that is the gap.
-
-### PR reviewer still does not review after #283 (5 turns, $0.16 on #284) · SIG-281 · closed (fixed)
-
-**Status:** closed 2026-10-08 (fixed)
-
-The claude-review check is still not reviewing after #283 widened its allowed tools.
-
-Evidence: on #284 (227 changed lines, the first PR after #283 merged) the reviewer run (Actions run 37520672683) finished in 13 s, 5 turns, $0.16, permission_denials_count 0, and posted no comment at all. The SHIP reviewer-effort check added in #284 flagged it. For comparison, #253 (2026-09-13) took 35 turns and $2.00 and posted a "Code review" comment.
-
-Unknown: why it stops. The log shows only the result summary, not the conversation, so the cause cannot be read from it. A guess, not checked: the upstream /code-review command's first step can decide a PR needs no review and exit early. Another guess: the plugin command is not loading.
-
-Next step: turn on the action's full output (show_full_output) on a test PR to see what the reviewer did, then fix the cause.
 
 ### /sig:docs-migrate --work-store: support corpus project 2 list shapes (prose roadmap backlog, long write-ups with status in the text) · SIG-290
 
@@ -1144,18 +1007,6 @@ Idea: when TYPESAFE_API_KEY is set, ask Jev (plugin/tools/lib/jev.js askChoice) 
 Brett's caution, recorded: if Jev disagrees often, the fault is upstream (the rule or the lists), not something Jev can fix. So it is worth building only on evidence.
 
 Trigger: Brett's triage after the first real migration (corpus project 1) finds at least one entry the rule closed that was not finished. If triage finds none, close this as wontdo.
-
-### Two speed tests use a 4× size step with an 8× ratio limit, which CI timing noise can cross · SIG-293 · closed (fixed)
-
-**Status:** closed 2026-10-11 (fixed)
-
-On PR #296 the M6.E15 REVIEW pass 4 test "segmentQuestions stays linear with a ## group every 5 entries" failed on CI at ratio 8.25 against a limit of 8 (one of two runs; the other passed). It was rewritten to a 16× size step (2000 → 32000) with a 64× limit: this code measures 19–20×, the pre-fix code 195×.
-
-Two tests keep the narrow shape and have passed on CI so far:
-- tests/work-migrate-propose.test.js — "segmentQuestions is linear … 4000 → 16 000 entries costs well under 8×" (this code ~4–5×).
-- tests/work-migrate-hostile.test.js — "inbox segmentation is linear: 5 000 → 20 000 entries costs well under 8×" (old code measured 29.4×).
-
-Fix shape: the same 16× step / 64× limit, each re-checked against the pre-fix code so it still fails there.
 
 ### GIT_FAILED says "run the confirm again" where the branch gate uses it · SIG-315
 
@@ -1180,24 +1031,6 @@ Found by the fresh read of M6.E16 r7.1 (2026-10-14); filed, not fixed, before th
 `plugin/tools/lib/sweep.js` ~541: "confirmed closed by hand when the project was not a git repository" (and the `no-remote` form) states the recorded `git_reason` as fact, in exactly the case where git's answer casts doubt on it. Copy fix: "recorded as confirmed by hand when …".
 
 Found by the fresh read of M6.E16 r7.2 (`c05063cc`, 2026-10-14); filed, not fixed, before the v0.1.51 merge on Brett's okay.
-
-### REVIEW and VERIFY record each pass, so the loop ceiling counts what happened · SIG-323 · closed (fixed)
-
-**Status:** closed 2026-10-20 (fixed)
-
-M6.E16 ran four REVIEW passes and loopStatusFor read 0: completed_phases records a phase when it is left, and REVIEW was never left. Each pass records its verdict in STATE; the ceiling counts the larger of passes and exits. M6.E17 FR1, D-M6E17-1.
-
-### review.md: a fresh read of every fix round, with a stated stop · SIG-324 · closed (fixed)
-
-**Status:** closed 2026-10-20 (fixed)
-
-After any FAIL loop or in-phase fix, one fresh reviewer reads only that round's diff; the chain stops at 0 Critical and 0 Important, or at the ceiling. The REVIEW report records each read and a check refuses a pass verdict without it. M6.E17 FR2, D-M6E17-2.
-
-### A tool proves a new test fails on the base commit, for fix rounds and EXECUTE slices · SIG-325 · closed (fixed)
-
-**Status:** closed 2026-10-20 (fixed)
-
-Runs named tests from HEAD against a base commit in a temporary worktree and reports failed / passed / could not run per file. Replaces the by-hand parent runs of M6.E14 and M6.E16 and the fixer reporting it on its own word. M6.E17 FR3, D-M6E17-3.
 
 ### runSweep takes no clock, so any sweep test over dated fixtures drifts with the calendar · SIG-328
 
@@ -1247,25 +1080,6 @@ From M6.E17-REVIEW.md pass 1 S4. verify.md § 5a and review.md's "Record the pas
 **Status:** triaged (T)
 
 From M6.E17-REVIEW.md pass 1 S7 and pass 2 (code-reviewer S-9). REVIEW has `checkFixRounds`; EXECUTE has prose only (execute.md step 6). Nothing reads the parent-run line in a PROGRESS entry, so a hollow or missing result passes. AC3.3 also says "slice's record"; execute.md puts it on each task. Recorded as a limit at VERIFY.
-
-### checkFixRounds: tie each round's range and parent-run base together, and say the base for round 2+ · SIG-335 · closed (fixed)
-
-**Status:** closed 2026-10-25 (fixed)
-
-From M6.E17-REVIEW.md pass 1 S13 and pass 2 P2-S1.
-
-- A round's parent-run commit is not tied to its fresh-read range, and the range accepts any `x..y`.
-- review.md § 4.6 says the base is always "the HEAD at the pass that found the issues"; in round 2 a round's read found them, not a pass. Read literally, round 2's diff includes round 1's commits.
-- Nothing checks that round N+1's range starts where round N's ended.
-
-### recordPass / phase_passes: check the phase matches STATE, and the date on read · SIG-337 · closed (fixed)
-
-**Status:** closed 2026-10-25 (fixed)
-
-From M6.E17-REVIEW.md pass 2 P2-S7 and nits.
-
-- `recordPass(…, 'REVIEW', …)` while STATE says `phase: VERIFY` is accepted and raises REVIEW's count.
-- The date in a pass record is checked only when written; a hand-edited `REVIEW FAIL (yesterday)` is counted on read (`loop-ceiling.js:74`). `recordPass`'s default date is checked for format only.
 
 ### Timing-budget guard: reach, the branch-commit pin, and no allowed fix for a false match · SIG-338
 
@@ -1317,37 +1131,6 @@ From M6.E17 REVIEW passes 3–5 (see `.planning/M6.E17-REVIEW.md`).
 - P5-S2: `notRun` also counts missing modules, while the summary says "missing file".
 - Nits: per-file line prints "1 of 2 tests failed" when the second failed only on a missing file; header sentence at parent-run.js:67-68; `git worktree add` runs post-checkout and does not set GIT_LFS_SKIP_SMUDGE; `git show` uses the raw path; `runsFolder` tightens then trusts; `childEnv` passes TYPESAFE_API_KEY to an older base; owner.pid write failure leaves an unjudged folder; `vitest list --json` drops skipped tests.
 
-### markRunEnded / linear run boundary: idempotence, Epic mode, symlinked report, staging · SIG-342 · closed (fixed)
-
-**Status:** closed 2026-10-25 (fixed)
-
-From M6.E17 REVIEW passes 4–5.
-
-- P5-R6-S1: `markRunEnded` without `keep` writes a second `## Run ended` line if called twice (harmless: last one wins).
-- P5-R5-S1: the `keep` hint in `checkFixRounds` shows in Epic projects too, where `markRunEnded` targets the linear report.
-- P5-R5-S2: the hint cannot tell a missing run boundary from a duplicated heading in one run.
-- P5-R5-S3/S4: `markRunEnded` returns `written` only on one path; stale JSDoc on `completePhase` (`@returns`) and a sentence about completePhase on `markRunEnded`.
-- P4-S1 (security, Medium): a linear SHIP follows a symlinked `1-REVIEW.md` and writes the linked contents into `.planning/`; `lstat` and refuse. ship.md never stages the appended report.
-- Nits: CRLF reports get `\n` lines; `keep` not validated; RUN_ENDED_RE matches any "## Run ended…" heading and in Epic mode; ship.md implies a refusal without `keep`; pin the re-run-SHIP behaviour with a test, widen the doc test's negative match (P5-R6-S2/S3).
-
-### checkFixRounds and recordPass: trust gaps and missing tests (passes 3–4) · SIG-344 · closed (fixed)
-
-**Status:** closed 2026-10-25 (fixed)
-
-From M6.E17 REVIEW passes 3–4.
-
-- P3-S3 / P4-S2: a **Parent run:** line is trusted as written; its sha is never resolved or tied to the fresh read's base.
-- P3-S4: a `### Fix round` inside an HTML comment is counted.
-- P3-S8: `recordPass` has no guard against being called twice for one pass.
-- P4-S5: the check runs only when the agent follows review.md (B41 class); `## Pass N, at {sha}` could bound later commits.
-- P4-S6: VERIFY's "PASS with documented limits" has no recordPass value; loop-ceiling.js comment wrong.
-- P4-S7: recordPass before checkFixRounds gives a refusal that does not name the cause.
-- P4-S8 / P4-S13: "(dependencies differ from the base)" is not a gap and never asserted.
-- P4-S9: review-rounds.js header reads as a changelog.
-- P4-S11/S12, P3-S11: no test that phase_passes survives a FAIL loop-back, for state-schema.md's row, or for a `0 of 0` summary.
-- P5-S1: § 4.6's orphaned-heading text should name the tool's check (one more section than STATE records).
-- Nits: PASS_HEADING_RE accepts "## Pass 1 — what it missed"; `Number(pm[3]) === 0` and recordPass's schema check untested; review.md says the check "refuses a fourth" round; GRANDFATHER_PIN is a short sha.
-
 ### EXECUTE side of the parent run: brief wording, PROGRESS template, base commit, non-vitest projects · SIG-345
 
 **Status:** triaged (T)
@@ -1372,64 +1155,8 @@ Split from `SIG-344` at M6.E18 SHIP (`D-M6E18-2`): the parts M6.E18 did not take
 
 Split from `SIG-342` at M6.E18 SHIP (`D-M6E18-2`): M6.E18 took the symlinked-report refusal (P4-S1) and staging. Left: P5-R6-S1 `markRunEnded` without `keep` writes a second `## Run ended` line if called twice; P5-R5-S1 the `keep` hint shows in Epic projects; P5-R5-S2 the hint cannot tell a missing boundary from a duplicated heading; P5-R5-S3/S4 `markRunEnded` returns `written` on one path only, stale JSDoc; nits: CRLF reports get `\n` lines, `keep` not validated, RUN_ENDED_RE matches any "## Run ended…" heading. See `SIG-342.md`.
 
-### docs-sweep skipped its Signal-only checks on Signal itself, saying "not a plugin repo" · SIG-359 · closed (fixed)
-
-**Status:** closed 2026-10-26 (fixed)
-
-Found 2026-10-26 running /sig:docs-sweep on Signal.
-
-The sweep gates roster-counts, version-consistency and command-frontmatter on `.claude-plugin/plugin.json` at the project root (`plugin/tools/lib/sweep.js`, the gate in `runSweep`). `M6.E1` moved Signal's manifest to `plugin/.claude-plugin/plugin.json`, so on Signal's own repo all three checks were skipped and the report said "skipped (not a plugin repo)" — a false reason. `checkRosterCounts` and `checkVersionConsistency` had been updated for the new layout; the gate and `checkCommandFrontmatter` had not.
-
-CI still enforced the checks through `tests/docs-hygiene.test.js`, so no drift slipped through; the harm was a report stating a false reason for not looking (`B39`'s shape).
-
-Same move left 10 dead `../references/` links in `.planning/`, and the session-start hook still listed 9 of 24 commands.
-
-### docs-archive moves the current Epic when the project has no unit records · SIG-361 · closed (fixed)
-
-**Status:** closed 2026-10-28 (fixed)
-
-Found by running /sig:docs-archive (dry run) on the test project (records test on the test project, 2026-10-26). STATE.md named M3.0.E2 as current_epic; resolveClosures correctly marked it mid-flight, but senseArchiveTree (plugin/tools/lib/archive-tree.js, ~523-566) also treats any unit with a filled retrospective as closed, and its current-unit filter only runs when .planning/work/units/ exists. Result: the current Epic's 7 files were in the move plan. Breaks any project not yet on unit records. Fix: drop the current unit on both closure routes.
-
-### work-store migration misses fixed bugs whose status line explains the fix · SIG-362 · closed (fixed)
-
-**Status:** closed 2026-10-28 (fixed)
-
-Found by /sig:docs-migrate --work-store on the test project (records test on the test project, 2026-10-26). 8 of 9 fixed bugs read "**Status:** fixed in M2.11.E1 (FR-01), [PR #160](...): <explanation>". The close-proposal rule needs nothing but references after the word, so all 8 stayed open and the generated BUGS.md now shows them as confirmed: less accurate than the hand-kept list it replaced. Fix: propose the close when the status starts with fixed/resolved and cites a PR or Epic found in history, whatever follows.
-
-### migration looks for MILESTONE-3.0.md and misses MILESTONE-M3.0.md · SIG-363 · closed (fixed)
-
-**Status:** closed 2026-10-28 (fixed)
-
-Found by /sig:docs-migrate --work-store on the test project (records test on the test project, 2026-10-26). The project names milestone files MILESTONE-M3.0.md; the tool looks for MILESTONE-3.0.md, so no Epic table is written. Accept both spellings.
-
-### tests/quiet-git.test.js: the control case ("without those settings the same commit packs") fails some runs — git does not always pack inside git commit · SIG-365 · closed (fixed)
-
-**Status:** closed 2026-10-31 (fixed)
-
-Failed once in a local full-suite run on 2026-10-27 (both #313 and #314 merged onto main in a scratch copy; that run did not name the test) and once on PR #315 CI, run 40612972215 attempt 1 (AssertionError: expected 0 to be greater than 0 — no pack after the commit). Passed on rerun, on three more local runs, and on PR #316 CI. Not root-caused. A guess, unverified: the auto-gc ran detached on some git version despite gc.autoDetach/maintenance.autoDetach false, so the pack appears after the check. It turns a PR red with nothing wrong in the change.
-
-Root cause, 2026-10-27 (the guess above was wrong): CI runners are moving from git 2.55 to 2.56. Every failing run printed `git version 2.56.0` at checkout and every passing one `2.55.0` (seven runs checked). Git 2.56 defaults to the geometric maintenance strategy, which turns the gc task off, so a commit never packs whatever gc.auto says. Reproduced in a container with git 2.56: the control setup packed in 0 of 30 commits; with `maintenance.gc.enabled true` added, 30 of 30; with that and the suite's quiet settings, 0 of 30. Fix: the test sets `maintenance.gc.enabled true`.
-
 ### Cut a release: nothing since 0.1.53 has reached a user · SIG-379
 
 **Status:** triaged (T)
 
 plugin.json has said 0.1.53 since 2026-10-23, so the course correction (49 plugin commits: five rewritten phase commands, SIG-373, STATE committed with each phase instead of a second commit) is on main but no installed copy has it. A real project was still making a separate "STATE marked fresh" commit at every phase close, which main no longer needs. Plan: cut 0.1.54 with tools/cut-release.js after the ship rewrite, so the release carries the whole set; the CHANGELOG says what was removed (checkpoint, doctor, update, permissions). Checked: the state file format did not change (new fields optional), and work-records.js, work-record.js and unit-records.js are byte-identical to 0.1.53.
-
-### Ship: a pull request merged by rebase or squash should confirm its closes without the manual recovery · SIG-380 · closed (fixed)
-
-**Status:** closed 2026-10-31 (fixed)
-
-confirmCloses confirms a close only when its exact commit is an ancestor of the remote default branch (merge-base --is-ancestor). A real project merges by rebase (merge commits allowed, squash off, rebase used), which gives every commit a new ID on main, so every Epic it ships would land in ship.md's six-step recovery, with a person confirming each item. Not yet observed there (its tracker was turned on 2026-10-30); it follows from the check. Input for the ship rewrite: treat rebase and squash merges as ordinary.
-
-### Ship: the pull request says how to undo it · SIG-381 · closed (fixed)
-
-**Status:** closed 2026-10-31 (fixed)
-
-A real project running Signal at FULL added its own rule that every PR states how to undo it, alongside failing-first tests and twin-first rehearsal of risky changes. Small, and belongs in the ship rewrite's PR body.
-
-### The failing-test proof (parent-run.js) only runs vitest; node:test and other runners get no proof · SIG-384 · closed (fixed)
-
-**Status:** closed 2026-11-03 (fixed)
-
-Found 2026-11-02 by a fresh /sig:execute session on a node:test practice project. execute.md step 5.6 asks for proof that each task's new tests fail on its start commit (references/fixer-brief.md). parent-run.js spawns vitest only, so on a project using node:test (or jest, pytest, ...) the proof cannot run. The agent fell back to running the new tests against a hand-written wrong stub and recorded it as a gap. A user on any non-vitest project gets that gap on every task.
