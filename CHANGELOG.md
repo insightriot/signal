@@ -6,6 +6,17 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.58] — 2026-12-08 — Fewer false send-backs from the end-of-build check
+
+### Fixed
+
+The end-of-build check sends a finished build back less often for nothing. In real sprint runs it
+sent builds back three times over lines that named nothing to file: "Follow-ups: none were found",
+"I found no limits or follow-ups", and "Add a subtract function: left out, because it's a separate
+item". A sentence that says there are no limits no longer counts as one, and a line naming another
+item that was already open counts as filed. A real limit in the same line is still caught, and the
+item being built still has its own limits filed.
+
 ## [0.1.57] — 2026-12-08 — No Node warning from the installed scripts
 
 ### Fixed

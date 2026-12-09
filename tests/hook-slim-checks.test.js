@@ -77,6 +77,28 @@ describe('open-items.js', () => {
     expect(limitLines('Built it. All 40 tests pass and lint is clean.')).toEqual([]);
   });
 
+  it('does not take a line saying there is nothing to file for a limit (lines from real sprint runs)', () => {
+    expect(limitLines('- **Follow-ups:** none were found, so no new items were filed.')).toEqual([]);
+    expect(limitLines('Limits and follow-ups: none')).toEqual([]);
+    expect(limitLines('- **Record:** The heading is now `### ~~Add a multiply function~~ · **DONE**`, with a `Built:` line. I found no limits or follow-ups, so there is nothing to file.')).toEqual([]);
+    expect(limitLines('Known limits:\n- None.')).toEqual([]);
+    // A real limit beside the "none" is still caught.
+    expect(limitLines('Follow-ups: none. Times are not handled in UTC yet.')).toEqual(['Follow-ups: none. Times are not handled in UTC yet.']);
+    expect(limitLines('No limits, but not yet tested on a phone.')).toEqual(['No limits, but not yet tested on a phone.']);
+    // "no" or "nothing" about something else is not "no limits" (found by the PR review).
+    for (const real of ['No follow-up was filed for CSV export, which is still not handled.', 'Imports with no header row are left out.', 'There is no retry on failure yet, a follow-up item.', 'Nothing is cached yet, left for later.']) {
+      expect(limitLines(real)).toEqual([real]);
+      expect(limitLines(`Known limits:\n- ${real}`)).toEqual([real]);
+    }
+  });
+
+  it('counts a line naming another entry already open as filed, but not the entry being built', () => {
+    const other = '- **Accounts: sign-in with a code:** left out, because it is its own item, already sized.';
+    expect(checkFiled({ message: other, before: BACKLOG, after: BACKLOG, targetTitle: 'Planner: water reminders' }).ok).toBe(true);
+    const own = '- **Planner: water reminders:** not yet handled for beds with no plants.';
+    expect(checkFiled({ message: own, before: BACKLOG, after: BACKLOG, targetTitle: 'Planner: water reminders' }).ok).toBe(false);
+  });
+
   it('passes when a new open entry is added, or the entry stays open with the limits; flags limits buried in a done entry', () => {
     const msg = 'Known limits:\n- Only one reminder per bed.';
     const filed = BACKLOG + '\n### Planner: water reminders follow-ups · **hygiene** · small\n- Only one reminder per bed.\n';

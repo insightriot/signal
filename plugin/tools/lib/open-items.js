@@ -264,6 +264,26 @@ const LIMIT_RE =
   /\b(?:known limits?|limitations?|limits?:|not (?:yet )?(?:built|tried|tested|handled|supported|covered|remembered|done|wired|shown)|haven'?t (?:tried|tested|built|run)|hasn'?t been|still open|follow-?ups?|out of scope|left (?:out|open|for later)|later work|known (?:issues?|gaps?)|gaps?:|todo\b)/i;
 const LABEL_RE = /^\s*(?:#+\s*)?\**\s*(?:known limits?|limitations?|limits|what(?:'s| is) (?:left|not done)|left open|follow-?ups?|gaps|not done)\b[^:.]{0,60}(?::\**|\**:)?\s*$/i;
 const BULLET_RE = /^\s*(?:[-*•]|\d+[.)])\s+/;
+/**
+ * Words that say there is nothing to file: "Follow-ups: none", "I found no limits". Each sent a
+ * finished build back in real sprint runs. They are removed before a sentence is checked, so a real
+ * limit beside them is still caught.
+ */
+const LIMIT_WORD = String.raw`(?:(?:known|new|open|other|further|remaining)\s+)?(?:limits?|limitations?|follow-?ups?|gaps?)`;
+const NONE_RE = new RegExp(
+  // "no limits", "found no known limits or follow-ups": "no" applies to the limit word itself.
+  String.raw`\b(?:no|zero)\s+${LIMIT_WORD}(?:\s*(?:,|or|and)\s*${LIMIT_WORD})*\b` +
+    // "Follow-ups: none", "Limits and follow-ups: none were found."
+    String.raw`|\b(?:limits?|limitations?|follow-?ups?|gaps?)\b[^.;:]{0,30}:\s*(?:none|nothing|n\/a)(?:\s+(?:were|was)\s+found)?\s*(?:[.,]|$)` +
+    // A bullet that is only "None." under a limits label.
+    String.raw`|^(?:none|nothing|n\/a)\.?$`,
+  'i',
+);
+const sentencesOf = (line) => line.replace(/[*_`]/g, '').split(/(?<=[.;!?])\s+|,\s*but\s+/);
+const NONE_ALL = new RegExp(NONE_RE.source, 'gi');
+// The words saying "none" are taken out first; what is left still has to name a limit.
+const namesLimit = (line) => sentencesOf(line).some((x) => LIMIT_RE.test(x.trim().replace(NONE_ALL, ' ')));
+const saysNone = (line) => NONE_RE.test(line.replace(/[*_`]/g, '').trim()) && !namesLimit(line);
 
 /** The lines of the final message that name a limit: lines that match, and bullets under a limits label. */
 export function limitLines(message) {
@@ -279,7 +299,8 @@ export function limitLines(message) {
       under = true;
       continue;
     }
-    if ((under && BULLET_RE.test(raw)) || LIMIT_RE.test(line)) out.push(line.replace(BULLET_RE, '').slice(0, 200));
+    const text = line.replace(BULLET_RE, '');
+    if ((under && BULLET_RE.test(raw) && !saysNone(text)) || namesLimit(line)) out.push(text.slice(0, 200));
     else if (!BULLET_RE.test(raw)) under = false;
   }
   return [...new Set(out)];
@@ -293,7 +314,12 @@ export function limitLines(message) {
  * (`items`) is that item, already filed, not a new limit.
  */
 export function checkFiled({ message, before, after, targetTitle, items = [] }) {
-  const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)));
+  // A line naming another entry that was already open ("Add a subtract function: left out, because it
+  // is its own item") is that entry, already filed. The entry being built is not: its limits are new.
+  const openTitles = parseEntries(before)
+    .filter((e) => !e.done && e.level >= 3 && norm(e.title) !== norm(targetTitle ?? '') && norm(e.title).split(' ').length >= 2)
+    .map((e) => norm(e.title));
+  const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)) && !openTitles.some((t) => norm(l).includes(t)));
   if (limits.length === 0) return { ok: true, limits };
   const key = (e) => norm(e.title);
   const had = new Set(parseEntries(before).filter((e) => !e.done).map(key));
