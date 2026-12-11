@@ -79,13 +79,13 @@ export function addMode(root) {
   return 'backlog';
 }
 
-/** The `## ` sections of a records file, each with its open entry titles and how many are done. */
+/** The `## ` sections of a records file, each with its open entry titles and how many are done (built counts as done). */
 export function sectionsOf(md) {
   const out = [];
   for (const e of parseEntries(md)) {
     if (e.level === 2) out.push({ name: e.heading, line: e.line, open: [], done: 0 });
     else if (out.length && e.level >= 3) {
-      if (e.done) out.at(-1).done += 1;
+      if (e.done || e.built) out.at(-1).done += 1;
       else out.at(-1).open.push(e.title);
     }
   }
@@ -131,9 +131,12 @@ export function titleProblem(title) {
   return null;
 }
 
-/** Open entries with the same title, and open entries that share most of its words. */
+/**
+ * Open entries with the same title, and open entries that share most of its words. A built entry is
+ * finished work waiting to reach the main branch: new words for it are new work, not a repeat.
+ */
 export function duplicatesOf(title, entries) {
-  const open = entries.filter((e) => e.level >= 3 && !e.done);
+  const open = entries.filter((e) => e.level >= 3 && !e.done && !e.built);
   const exact = open.filter((e) => norm(e.title) === norm(title));
   const want = words(title);
   const close = open.filter((e) => {
@@ -235,9 +238,9 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   // `/sig:build "<title>"` finds it.
   const after = parseEntries(next);
   // Signal reads a title without `*`, `_` or backticks (`titleOf`), so compare what it will read.
-  // A done entry with the same title is history, not this one.
+  // A done or built entry with the same title is finished work, not this one.
   const read = titleOf(t);
-  const mine = after.filter((e) => e.level === (flat ? 2 : 3) && !e.done && e.title === read);
+  const mine = after.filter((e) => e.level === (flat ? 2 : 3) && !e.done && !e.built && e.title === read);
   if (mine.length !== 1 || (!flat && norm(mine[0].section ?? '') !== norm(section))) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
   if (kind === 'backlog' && matchItem(t, after).target !== mine[0]) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
   const keptBefore = parseEntries(md).map((e) => `${e.level} ${e.heading}`);
@@ -274,7 +277,7 @@ export function appendWords(root, { title, words: w, date, keepSensitive = false
     const file = join(root, '.planning', name);
     const md = readOr(file);
     const flat = name === FILES.bug && flatBugs(md);
-    const target = parseEntries(md).find((e) => !e.done && (e.level >= 3 || (flat && e.level === 2)) && norm(e.title) === norm(titleOf(String(title ?? ''))));
+    const target = parseEntries(md).find((e) => !e.done && !e.built && (e.level >= 3 || (flat && e.level === 2)) && norm(e.title) === norm(titleOf(String(title ?? ''))));
     if (!target) continue;
     const lines = md.replace(/\r\n?/g, '\n').split('\n');
     let fence = false;

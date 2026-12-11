@@ -6,6 +6,38 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.60] — 2026-12-11 — Items are crossed off only once their work is on main
+
+### What you can now do
+
+**[BREAKING]** A built item is crossed off only once its work is on your main branch. `/sig:build`
+now ends by adding a `Built:` line and leaves the heading open. At the start of the next
+`/sig:build`, and once before a sprint, Signal fetches your remote's main branch and strikes each
+item whose `Built:` lines are all in `BACKLOG.md` there, dated by the commit that added them. It checks the
+file on main rather than the commits, so it works whether the pull request was merged, squashed or
+rebased. Built work that was never merged stays open, and the run lists it as waiting. Before, an
+item was struck as soon as it was built, even if its branch was later thrown away. Signal cannot see
+a deploy; the main branch is as far as it checks. A project with no remote uses its local `main` or
+`master`. To see what is built and waiting, run `node <plugin>/tools/lib/confirm-built.js`. It only
+writes and commits `BACKLOG.md`, and does nothing while that file has uncommitted edits.
+The commit goes on the branch you are on, skips the project's commit hooks, and is never pushed.
+An item that needs more work after it was built takes a dated `Reopened:` line; its earlier `Built:`
+lines then no longer count.
+
+A built item is no longer offered by `/sig:build` (it says the item is built and not to build it
+again), is skipped by a sprint, is shown before a build the way a done item is, and is treated as
+finished by `/sig:add`. A sprint keeps an item when it gets a new `Built:` line, the tree is clean
+and the tests pass; the item stays open until the sprint branch is merged.
+
+### Fixed
+
+- The end-of-build check took limits written inside a built item as filed, now that the item stays
+  open. They are reported as buried, as they were in a done item.
+- The end-of-build check sends the agent back once if it crosses off the item it built itself.
+- The check's "was anything built" test counted commits on other branches, and commits a fetch
+  brought in, as this build's. It now counts only commits on local branches made after the build
+  started.
+
 ## [0.1.59] — 2026-12-11 — /sig:add files straight into the backlog
 
 ### What you can now do

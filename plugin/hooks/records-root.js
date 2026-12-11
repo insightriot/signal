@@ -55,8 +55,15 @@ export const notePath = (sessionId, root) =>
  */
 export function startBuild(root, sessionId, target) {
   const items = relevantItems(target, parseEntries(readOr(join(root, '.planning', 'BACKLOG.md'))), parseEntries(readOr(join(root, '.planning', 'BUGS.md'))));
-  if (sessionId) writeFileSync(notePath(sessionId, root), JSON.stringify({ title: target.title, records: recordsText(root), base: headCommit(root), items: shownItems(items) }));
+  if (sessionId)
+    writeFileSync(notePath(sessionId, root), JSON.stringify({ title: target.title, records: recordsText(root), base: headCommit(root), tips: branchTips(root), items: shownItems(items) }));
   return renderBeforeBuild(target, items);
+}
+
+/** The commit each local branch points at now: the end-of-build check counts only commits past these. */
+export function branchTips(root) {
+  const r = spawnSync('git', ['for-each-ref', '--format=%(objectname)', 'refs/heads'], { cwd: root, env: gitEnv(root), encoding: 'utf8' });
+  return r.status === 0 ? [...new Set(r.stdout.split('\n').filter(Boolean))] : [];
 }
 
 /** The commit the build starts from, or null when there is none yet. */

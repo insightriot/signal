@@ -6,7 +6,8 @@
 // when they pass, retries a fixed number of times, then stops the item and moves on.
 //
 // An item is KEPT only when all of these hold after its session:
-// - the item is marked done in BACKLOG.md and has a `Built:` line;
+// - the item has a `Built:` line it did not have when the item started (its heading stays open:
+//   `confirm-built.js` crosses it off once the sprint branch is merged into main);
 // - something was committed and nothing is left uncommitted;
 // - the project's tests, run by this script, pass.
 // Before that, the end-of-build check (`hooks/check-limits-filed.js`) must have run. The script picks
@@ -37,13 +38,13 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { findRecordsRoot, notePath, readOr, startBuild } from '../../hooks/records-root.js';
+import { crossOff, report } from './confirm-built.js';
 import { gitEnv } from './git-env.js';
 import { parseEntries, shapeOf } from './open-items.js';
 import { resolveTestCommand } from './test-run.js';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STOP_CHECK = join(PLUGIN_ROOT, 'hooks', 'check-limits-filed.js');
-const BUILT_RE = /^\s*\**Built:/im;
 const STOPPED_RE = /^\s*\**Stopped:/im;
 
 export const DEFAULTS = { retries: 2, maxItems: 10, minutes: 60, testMinutes: 30, permissionMode: 'auto' };
@@ -107,12 +108,13 @@ export function chooseItems(md, titles, finished = new Set()) {
       else pool.push(e);
     }
   } else {
-    pool = entries.filter((e) => !e.done && shapeOf(e.body).picked);
+    pool = entries.filter((e) => !e.done && !e.built && shapeOf(e.body).picked);
   }
   const items = [];
   for (const e of pool) {
     const key = e.title.toLowerCase();
     if (e.done) skipped.push(`"${e.title}": already done`);
+    else if (e.built) skipped.push(`"${e.title}": already built, and crossed off once that work is on the main branch`);
     else if (finished.has(key)) skipped.push(`"${e.title}": this sprint already ran it`);
     else if (!titles.length && STOPPED_RE.test(e.body)) skipped.push(`"${e.title}": stopped earlier (name it to run it again)`);
     else if (!shapeOf(e.body).picked) skipped.push(`"${e.title}": no \`Picked:\` line, so it is not sized yet (run /sig:sprint or /sig:build on it first)`);
@@ -138,7 +140,8 @@ function runClaude(cfg, root, args) {
   const r = spawnSync(
     cfg.claude,
     [...args, '--output-format', 'json', '--permission-mode', cfg.permissionMode, '--plugin-dir', PLUGIN_ROOT, ...(cfg.budgetUsd ? ['--max-budget-usd', String(cfg.budgetUsd)] : [])],
-    { cwd: root, env: childEnv(), encoding: 'utf8', timeout: cfg.minutes * 60_000, maxBuffer: 256 * 1024 * 1024 },
+    // SIGNAL_SPRINT: the sprint crossed off what was on main before it started; its sessions don't.
+    { cwd: root, env: { ...childEnv(), SIGNAL_SPRINT: '1' }, encoding: 'utf8', timeout: cfg.minutes * 60_000, maxBuffer: 256 * 1024 * 1024 },
   );
   if (r.error) return { problem: r.error.code === 'ETIMEDOUT' ? `the session ran past ${cfg.minutes} minutes and was stopped` : `Claude Code did not start: ${r.error.message}` };
   let out;
@@ -183,11 +186,12 @@ function judge(cfg, root, title, base) {
   if (!git(root, 'merge-base', '--is-ancestor', base, 'HEAD').ok) return "it rewrote the branch's history (the commit the item started from is no longer in it)";
   const e = findEntry(readOr(backlogPath(root)), title);
   if (!e) return 'the item is no longer in BACKLOG.md under the same title';
-  if (!e.done || !BUILT_RE.test(e.body)) {
-    // Only a Stopped: line this session wrote; an item named again after an earlier stop keeps its old one.
-    const old = new Set((findEntry(git(root, 'show', `${base}:./.planning/BACKLOG.md`).out, title)?.body ?? '').split('\n'));
+  // Only lines this session wrote count: an item named again after an earlier stop keeps its old one.
+  const was = findEntry(git(root, 'show', `${base}:./.planning/BACKLOG.md`).out, title);
+  const old = new Set((was?.body ?? '').split('\n'));
+  if (!e.builtLines.some((l) => !(was?.allBuiltLines ?? []).includes(l))) {
     const stopped = e.body.split('\n').find((l) => STOPPED_RE.test(l) && !old.has(l));
-    return stopped ? `the session stopped it: ${stopped.trim()}` : 'the item is not marked done with a `Built:` line';
+    return stopped ? `the session stopped it: ${stopped.trim()}` : 'the item has no new `Built:` line';
   }
   const t = runTestsOnce(cfg, root);
   return t.passed ? null : `the tests fail (\`${cfg.testCommand}\`):\n${t.tail}`;
@@ -291,7 +295,8 @@ export function summary(root, branch) {
   );
   const cost = rows.reduce((s, r) => s + r.costUsd, 0);
   const built = rows.filter((r) => r.outcome === 'built').length;
-  return `Sprint on branch ${branch}: ${built} built, ${rows.length - built} stopped, ${money(cost)} in all.\n${lines.join('\n')}\nNothing was pushed or merged. Review the branch, then open a pull request when you are happy with it.`;
+  return `Sprint on branch ${branch}: ${built} built, ${rows.length - built} stopped, ${money(cost)} in all.\n${lines.join('\n')}\nNothing was pushed or merged. Review the branch, then open a pull request when you are happy with it. ` +
+    'Each built item stays open with its `Built:` line; the next /sig:build or sprint crosses it off once the branch is merged into main.';
 }
 
 /**
@@ -384,6 +389,10 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
     say(`Working on a new branch, ${name}, made from ${branchNow}.`);
     cfg.branch = name;
   } else cfg.branch = branchNow;
+
+  // Cross off what is already on main, once, before the first item's start commit is taken.
+  const crossed = report(crossOff(root));
+  if (crossed) say(crossed.trimEnd());
 
   for (const [i, e] of run.entries()) {
     const r = buildItem(cfg, root, e, i + 1, run.length, say);

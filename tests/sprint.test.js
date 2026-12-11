@@ -124,12 +124,29 @@ describe('refusing to start', () => {
 });
 
 describe('a sprint', () => {
+  it('keeps a built item open, crosses off what is already on main before it starts, and its sessions do not', () => {
+    // An item built earlier and merged: its Built: line is on main, its heading still open.
+    writeFileSync(join(root, '.planning', 'BACKLOG.md'), BACKLOG + '\n### Merged earlier item\nDone before.\n\nBuilt: it, earlier.\n');
+    git('commit', '-q', '-am', 'merged earlier');
+    const r = sprint('build');
+    expect(r.said).toMatch(/crossed off 1 item whose work is on the local main branch/);
+    expect(backlog()).toMatch(/^### ~~Merged earlier item~~ · \*\*DONE — \d{4}-\d{2}-\d{2}\*\*$/m);
+    expect(backlog()).toMatch(/^### Alpha$/m);
+    expect(calls()[0].sprint).toBe('1');
+    expect(r.text).toMatch(/stays open with its `Built:` line; the next \/sig:build or sprint crosses it off once the branch is merged into main/);
+  });
+
+  it('sends back a session that crossed its own item off', () => {
+    const r = sprint('strike,build,build', { titles: ['Alpha'] });
+    expect(r.text).toMatch(/you crossed off "Alpha" in its heading/);
+  });
+
   it('builds each picked item on a new sprint branch, in a fresh headless session with this plugin', () => {
     const r = sprint('build,build');
     expect(r.ok).toBe(true);
     expect(git('branch', '--show-current').stdout.trim()).toMatch(/^sprint\/\d{4}-\d{2}-\d{2}$/);
-    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
-    expect(backlog()).toMatch(/### ~~Beta~~ · \*\*DONE/);
+    expect(backlog()).toMatch(/^### Alpha\n[\s\S]*?^Built: it/m);
+    expect(backlog()).toMatch(/^### Beta\n[\s\S]*?^Built: it/m);
     expect(r.text).toMatch(/2 built, 0 stopped, \$1\.00 in all/);
     expect(r.text).toMatch(/Nothing was pushed or merged/);
     const [a, b] = calls();
@@ -179,7 +196,7 @@ describe('a sprint', () => {
   it('does not keep an attempt that rewrote the branch, and the undo brings the earlier item back', () => {
     const r = sprint('build,rewind', { retries: 0 });
     expect(r.text).toMatch(/STOPPED Beta[\s\S]*rewrote the branch's history/);
-    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
+    expect(backlog()).toMatch(/^### Alpha\n[\s\S]*?^Built: it/m);
   });
 
   it('refuses to start elsewhere while a sprint is interrupted on another branch', () => {
@@ -202,7 +219,7 @@ describe('a sprint', () => {
     // As if the run died after keeping Alpha but before removing current.json.
     writeFileSync(join(root, state, 'current.json'), JSON.stringify({ branch, title: 'Alpha', base: git('rev-parse', 'HEAD~1').stdout.trim() }));
     const r = sprint('build', { discardInterrupted: true });
-    expect(backlog()).toMatch(/### ~~Alpha~~ · \*\*DONE/);
+    expect(backlog()).toMatch(/^### Alpha\n[\s\S]*?^Built: it/m);
     expect(r.text).toMatch(/2 built/);
   });
 
@@ -255,13 +272,13 @@ describe('a sprint', () => {
     writeFileSync(join(root, '.planning', 'BACKLOG.md'), addLineToItem(BACKLOG, 'Alpha', 'Stopped: 2026-01-01, by the sprint. Old reason.'));
     git('commit', '-qam', 'stopped before');
     const r = sprint('nodone', { retries: 0, titles: ['Alpha'] });
-    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*not marked done with a `Built:` line/);
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*has no new `Built:` line/);
     expect(r.text).not.toMatch(/Old reason/);
   });
 
-  it('does not keep an item that was not marked done with a Built: line', () => {
+  it('does not keep an item that got no new Built: line', () => {
     const r = sprint('nodone', { retries: 0, maxItems: 1 });
-    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*not marked done with a `Built:` line/);
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*has no new `Built:` line/);
     expect(existsSync(join(root, 'src', 'alpha.txt'))).toBe(false);
   });
 
