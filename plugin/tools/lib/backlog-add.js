@@ -17,6 +17,7 @@
 //
 // usage: node backlog-add.js mode
 //        node backlog-add.js sections [--bug|--question]
+//        node backlog-add.js append [--keep-sensitive]   (stdin: `Title: <open entry>`, a blank line, the words)
 //        node backlog-add.js add [--new-section] [--bug|--question] [--not-a-duplicate] [--keep-sensitive]
 //          with stdin: a `Title: <title>` line, a `Section: <section>` line, a blank line, then the
 //          person's words. The title and section come in on stdin, not as arguments, so the shell
@@ -89,6 +90,29 @@ export function sectionsOf(md) {
     }
   }
   return out;
+}
+
+/**
+ * A BUGS.md in the shape the classic `/sig:add --bug` wrote: each bug its own `## ` heading, no
+ * `### ` entries. A new bug is added in that shape, not under one of the bugs as if it were a section.
+ */
+export function flatBugs(md) {
+  const e = parseEntries(md);
+  return e.some((x) => x.level === 2) && !e.some((x) => x.level >= 3);
+}
+
+/** The flat-shape bug entry, as the classic capture wrote it. */
+export function flatBugText({ title, words: w, date }) {
+  return `## ${title.trim()}
+
+**Status:** needs-triage
+
+Filed ${date} with /sig:add, in the person's words:
+
+${quoteWords(w)}
+
+---
+`;
 }
 
 /** Why a title cannot be used, or null. Each rule keeps the readers in `open-items.js` reading it right. */
@@ -169,7 +193,10 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   const t = String(title ?? '').trim();
   const bad = titleProblem(t);
   if (bad) return { ok: false, why: `Not filed: ${bad}.` };
-  if (!String(section ?? '').trim()) return { ok: false, why: 'Not filed: no section given. Run `sections` and pick the `## ` section it belongs to.' };
+  const file = join(root, '.planning', FILES[kind]);
+  const md = readOr(file);
+  const flat = kind === 'bug' && flatBugs(md);
+  if (!flat && !String(section ?? '').trim()) return { ok: false, why: 'Not filed: no section given. Run `sections` and pick the `## ` section it belongs to.' };
   if (!String(w ?? '').trim()) return { ok: false, why: "Not filed: the person's words are empty. Pass them on stdin." };
   const hits = scrubSensitive(`${t}\n${w}`).hits;
   if (hits.length && !keepSensitive)
@@ -177,7 +204,11 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
       ok: false,
       why: `Not filed: the words look like they hold ${hits.length} secret${hits.length === 1 ? '' : 's'} (${[...new Set(hits.map((h) => h.type))].join(', ')}). Show the person each one and ask keep or remove. To keep, run again with --keep-sensitive; never remove them on the person's behalf.`,
     };
-  const all = Object.values(FILES).flatMap((f) => parseEntries(readOr(join(root, '.planning', f))).map((e) => ({ ...e, file: f })));
+  // In a flat BUGS.md each `## ` heading is a bug, so it counts for repeats too.
+  const all = Object.values(FILES).flatMap((f) =>
+    parseEntries(readOr(join(root, '.planning', f)))
+      .map((e) => ({ ...e, file: f, level: f === FILES.bug && flatBugs(readOr(join(root, '.planning', f))) && e.level === 2 ? 3 : e.level })),
+  );
   const dup = duplicatesOf(t, all);
   if (dup.exact.length)
     return { ok: false, why: `Not filed: it is already open as "${dup.exact[0].title}" (${dup.exact[0].file}, line ${dup.exact[0].line}). Add the person's words to that entry instead, if they say something new.` };
@@ -189,10 +220,8 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
         dup.close.map((e) => `- "${e.title}" (${e.file}, line ${e.line})\n`).join('') +
         "Ask the person whether it is one of these. If it is, add their words to that entry. If it is new, run again with --not-a-duplicate.",
     };
-  const file = join(root, '.planning', FILES[kind]);
-  const md = readOr(file);
-  const entry = entryText({ title: t, words: w, date });
-  const next = insertEntry(md, { section, entry, newSection, top: TOP[kind] });
+  const entry = flat ? flatBugText({ title: t, words: w, date }) : entryText({ title: t, words: w, date });
+  const next = flat ? `${md.replace(/\s+$/, '')}\n\n${entry}` : insertEntry(md, { section, entry, newSection, top: TOP[kind] });
   if (next === null) {
     const names = sectionsOf(md).map((s) => `"${s.name}"`);
     return {
@@ -206,11 +235,11 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   // Signal reads a title without `*`, `_` or backticks (`titleOf`), so compare what it will read.
   // A done entry with the same title is history, not this one.
   const read = titleOf(t);
-  const mine = after.filter((e) => e.level === 3 && !e.done && e.title === read);
-  if (mine.length !== 1 || norm(mine[0].section ?? '') !== norm(section)) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
+  const mine = after.filter((e) => e.level === (flat ? 2 : 3) && !e.done && e.title === read);
+  if (mine.length !== 1 || (!flat && norm(mine[0].section ?? '') !== norm(section))) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
   if (kind === 'backlog' && matchItem(t, after).target !== mine[0]) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
   const keptBefore = parseEntries(md).map((e) => `${e.level} ${e.heading}`);
-  const existed = sectionsOf(md).some((x) => norm(x.name) === norm(section));
+  const existed = flat || sectionsOf(md).some((x) => norm(x.name) === norm(section));
   const keptAfter = after.filter((e) => e !== mine[0] && (existed || e.level !== 2 || norm(e.heading) !== norm(section))).map((e) => `${e.level} ${e.heading}`);
   if (keptBefore.join('\n') !== keptAfter.join('\n')) return { ok: false, why: 'Not filed: adding it would change other entries. Nothing was written.' };
   mkdirSync(dirname(file), { recursive: true });
@@ -227,6 +256,58 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
     if (!committed) note = `It is written but not committed: ${(c.stderr || c.stdout).trim().split('\n')[0] || 'git commit failed'}. Commit .planning/${FILES[kind]}.`;
   }
   return { ok: true, file: `.planning/${FILES[kind]}`, line: mine[0].line, committed, note };
+}
+
+/**
+ * Add the person's new words to an entry that is already open (a repeat, or the same work in other
+ * words), quoted and dated, at the end of that entry. Same read-back and commit as `addEntry`.
+ */
+export function appendWords(root, { title, words: w, date, keepSensitive = false, commit = true }) {
+  const mode = addMode(root);
+  if (mode !== 'backlog') return { ok: false, why: classicWords(mode) };
+  if (!String(w ?? '').trim()) return { ok: false, why: "Not added: the person's words are empty." };
+  const hits = scrubSensitive(w).hits;
+  if (hits.length && !keepSensitive) return { ok: false, why: `Not added: the words look like they hold ${hits.length} secret${hits.length === 1 ? '' : 's'}. Show the person each one and ask keep or remove; to keep, run again with --keep-sensitive.` };
+  for (const name of Object.values(FILES)) {
+    const file = join(root, '.planning', name);
+    const md = readOr(file);
+    const flat = name === FILES.bug && flatBugs(md);
+    const target = parseEntries(md).find((e) => !e.done && (e.level >= 3 || (flat && e.level === 2)) && norm(e.title) === norm(titleOf(String(title ?? ''))));
+    if (!target) continue;
+    const lines = md.replace(/\r\n?/g, '\n').split('\n');
+    let fence = false;
+    let end = lines.length;
+    for (let i = target.line; i < lines.length; i++) {
+      if (FENCE_RE.test(lines[i])) fence = !fence;
+      const m = fence ? null : lines[i].match(HEADING_RE);
+      if (m && m[1].length <= target.level) {
+        end = i;
+        break;
+      }
+    }
+    // A classic bug ends with a `---` divider; the words go above it.
+    let at = end;
+    while (at > target.line && (!lines[at - 1].trim() || (flat && lines[at - 1].trim() === '---'))) at -= 1;
+    const added = `Added ${date} with /sig:add, in the person's words:\n\n${quoteWords(w)}`;
+    const next = [...lines.slice(0, at), '', ...added.split('\n'), ...lines.slice(at)].join('\n');
+    const before = parseEntries(md).map((e) => `${e.level} ${e.heading}`).join('\n');
+    const afterEntries = parseEntries(next);
+    const again = afterEntries.find((e) => e.line === target.line);
+    if (afterEntries.map((e) => `${e.level} ${e.heading}`).join('\n') !== before || !again?.body.includes(quoteWords(w)))
+      return { ok: false, why: 'Not added: the words did not read back inside that entry. Nothing was written.' };
+    writeFileSync(file, next);
+    let committed = false;
+    let note = '';
+    if (commit) {
+      const run = (...a) => spawnSync('git', a, { cwd: root, env: gitEnv(root), encoding: 'utf8' });
+      run('add', '--', file);
+      const c = run('commit', '-q', '-m', `${name === FILES.bug ? 'Bugs' : name === FILES.question ? 'Open questions' : 'Backlog'}: add the person's words to "${target.title}"`, '--', file);
+      committed = c.status === 0;
+      if (!committed) note = `It is written but not committed: ${(c.stderr || c.stdout).trim().split('\n')[0] || 'git commit failed'}.`;
+    }
+    return { ok: true, file: `.planning/${name}`, line: target.line, title: target.title, committed, note };
+  }
+  return { ok: false, why: `Not added: no open entry is titled "${title}". Use the title exactly as \`sections\` lists it.` };
 }
 
 function classicWords(mode) {
@@ -287,7 +368,16 @@ function main(argv) {
       say(classicWords(mode));
       return 1;
     }
-    const secs = sectionsOf(readOr(join(root, '.planning', FILES[o.kind])));
+    const md = readOr(join(root, '.planning', FILES[o.kind]));
+    if (o.kind === 'bug' && flatBugs(md)) {
+      const bugs = parseEntries(md).filter((e) => e.level === 2 && !e.done);
+      process.stdout.write(
+        `Signal: .planning/BUGS.md lists each bug as its own \`## \` heading, with no sections. A new bug is added the same way at the end: give a title and no section. Its bugs:\n` +
+          bugs.map((e) => `- ${e.title}\n`).join(''),
+      );
+      return 0;
+    }
+    const secs = sectionsOf(md);
     if (!secs.length) {
       say(`.planning/${FILES[o.kind]} has no \`## \` sections yet. Name one for the item (an area of the product, such as "Accounts") and pass --new-section.`);
       return 0;
@@ -314,13 +404,24 @@ function main(argv) {
       return 1;
     }
     say(
-      `filed "${String(o.title).trim()}" in ${r.file}, line ${r.line}, under "${String(o.section).trim()}"${r.committed ? ', and committed' : ''}. ` +
+      `filed "${String(o.title).trim()}" in ${r.file}, line ${r.line}${o.section ? `, under "${String(o.section).trim()}"` : ''}${r.committed ? ', and committed' : ''}. ` +
         (o.kind === 'backlog' ? `It is not sized yet: /sig:build "${String(o.title).trim()}" or /sig:sprint sizes it with the person.` : '') +
         (r.note ? ` ${r.note}` : ''),
     );
     return 0;
   }
-  say('say `mode`, `sections` or `add`. Usage is at the top of backlog-add.js.');
+  if (o.cmd === 'append') {
+    const raw = readFileSync(0, 'utf8');
+    const input = o.title === undefined ? parseInput(raw) : { words: raw };
+    if (input.error) {
+      say(`Not added: ${input.error}.`);
+      return 1;
+    }
+    const r = appendWords(root, { title: o.title ?? input.title, words: input.words, keepSensitive: o.keepSensitive, date: new Date().toISOString().slice(0, 10) });
+    say(r.ok ? `added the person's words to "${r.title}" in ${r.file}, line ${r.line}${r.committed ? ', and committed' : ''}.${r.note ? ` ${r.note}` : ''}` : r.why);
+    return r.ok ? 0 : 1;
+  }
+  say('say `mode`, `sections`, `add` or `append`. Usage is at the top of backlog-add.js.');
   return 2;
 }
 

@@ -29,10 +29,12 @@
 // It sends the agent back at most once per build. Second stop (`stop_hook_active`), no note, or
 // anything it cannot read: the stop happens.
 
+import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 import { checkFiled, namesFile, outsideFiles, parseEntries, shapeOf, titleOf, untestedChecks } from '../tools/lib/open-items.js';
+import { gitEnv } from '../tools/lib/git-env.js';
 import { changeSince, findRecordsRoot, notePath, recordsText, rulesAtBase } from './records-root.js';
 
 /** The last assistant text in a transcript, for a Claude Code that does not send `last_assistant_message`. */
@@ -62,6 +64,26 @@ function drafted(root, path) {
   }
 }
 
+/** Whether any file outside .planning/ changed since `base`, committed or not. */
+function builtSince(root, base) {
+  const git = (...a) => spawnSync('git', a, { cwd: root, env: gitEnv(root), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const diff = git('diff', '--name-only', base, '--', '.', ':(exclude).planning');
+  const added = git('ls-files', '--others', '--exclude-standard', '--', '.', ':(exclude).planning');
+  // If git cannot answer, count it as built: the check runs, as it did before.
+  if (diff.status !== 0 || added.status !== 0) return true;
+  return Boolean(diff.stdout.trim() || added.stdout.trim());
+}
+
+/** Whether the note's item is now done, or has a Built: line it did not have before. */
+function finishedNow(note, after) {
+  const find = (md) => parseEntries(md).find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === String(note.title).toLowerCase());
+  const was = find(note.records ?? '');
+  const now = find(after);
+  if (!now) return true;
+  const built = (e) => /^\s*\**Built:/im.test(e?.body ?? '');
+  return (now.done && !was?.done) || (built(now) && !built(was));
+}
+
 function main() {
   let event;
   try {
@@ -84,6 +106,11 @@ function main() {
   } catch {
     return 0;
   }
+  // Nothing was built: no file outside .planning/ changed since the note, and the item was not marked
+  // done or given a Built: line. A session that only filed or talked about an item it named (a
+  // /sig:add of an open item, in a real run) is not a build, and sending it back buries its answer.
+  // The note stays, for a later prompt in this session that does build.
+  if (note.base && !builtSince(root, note.base) && !finishedNow(note, recordsText(root))) return 0;
   const message =
     typeof event.last_assistant_message === 'string' ? event.last_assistant_message : event.transcript_path ? lastFromTranscript(event.transcript_path) : '';
   const after = recordsText(root);

@@ -34,10 +34,11 @@ their open items.
   CSV files". It is how `/sig:build` finds the item again.
 - **Section:** the one whose open items this sits with. `/sig:build` shows an item's section beside it
   before building, so the right section is what puts related work in front of the agent. If none
-  fits, name a new one after an area of the product and pass `--new-section`.
+  fits, name a new one after an area of the product and pass `--new-section`. If the bug listing
+  says BUGS.md has no sections, leave the `Section:` line out.
 - **Same work in other words:** the script catches a repeat only when the words match. Read the open
   items listed; if one may be the same work said differently, ask the person before filing, and stop.
-  If it is the same, add their words to that entry and commit instead.
+  If it is the same, add their words to that entry with `append` (below) instead.
 
 ## 4. File it
 
@@ -54,7 +55,8 @@ Write it exactly this way: the title, section and words go inside the quoted blo
 arguments, so the shell runs nothing in them. Add `--bug`, `--question` or `--new-section` after
 `add`. If it says **Not filed**, do what it says:
 
-- **Already open:** add the person's words to that entry if they say something new, and commit.
+- **Already open:** if the person's words say something new, add them to that entry:
+  `add.js append` with the same quoted block, its `Title:` line naming that entry and no `Section:`.
 - **Looks close:** ask the person whether it is one of the entries listed. Only if they say it is new,
   run again with `--not-a-duplicate`.
 - **Secrets:** show the person each one and ask whether to keep it. Run again with `--keep-sensitive`

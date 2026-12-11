@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -272,6 +272,33 @@ describe('show-open-items.js and check-limits-filed.js', () => {
     expect(first.stderr).toMatch(/Only one reminder per bed/);
     expect(run('check-limits-filed.js', { ...stop, stop_hook_active: true }).status).toBe(0);
     expect(run('check-limits-filed.js', stop).status).toBe(0); // checked once per build
+  });
+
+  it('does not check a session that built nothing, and does check one that built, or only marked the item done (a real /sig:add run)', () => {
+    const dir = project();
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base'], { cwd: dir });
+    const say = "Added your words to it. It hasn't been sized yet; I built nothing.";
+    const stopFor = (session) => ({ hook_event_name: 'Stop', session_id: session, cwd: dir, last_assistant_message: say });
+    const named = () => {
+      const session = randomUUID();
+      run('show-open-items.js', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: dir, prompt: '/sig:add Planner: water reminders, and snooze too' });
+      return session;
+    };
+    // Only the records changed (words added to the entry): not a build, no send-back.
+    let session = named();
+    writeFileSync(join(dir, '.planning', 'BACKLOG.md'), BACKLOG.replace('Send a reminder when a bed needs water.', 'Send a reminder when a bed needs water.\n\n> and snooze too'));
+    expect(run('check-limits-filed.js', stopFor(session))).toMatchObject({ status: 0, stderr: '' });
+    // A code file changed: a build, checked as before.
+    session = named();
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'remind.ts'), 'export {};\n');
+    expect(run('check-limits-filed.js', stopFor(session)).status).toBe(2);
+    rmSync(join(dir, 'src'), { recursive: true });
+    // No code, but the item marked done with a Built: line (a docs-only build): checked.
+    session = named();
+    writeFileSync(join(dir, '.planning', 'BACKLOG.md'), BACKLOG.replace('### Planner: water reminders · **roadmap** · small\nSend a reminder when a bed needs water.', '### ~~Planner: water reminders~~ · **DONE — 2026-12-11**\nBuilt: the docs.'));
+    expect(run('check-limits-filed.js', stopFor(session)).status).toBe(2);
   });
 
   it('lets the stop happen once the limit is filed', () => {

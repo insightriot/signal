@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { addEntry, addMode, duplicatesOf, insertEntry, parseInput, quoteWords, sectionsOf, titleProblem } from '../plugin/tools/lib/backlog-add.js';
+import { addEntry, addMode, appendWords, duplicatesOf, flatBugs, insertEntry, parseInput, quoteWords, sectionsOf, titleProblem } from '../plugin/tools/lib/backlog-add.js';
 import { checkFiled, matchItem, parseEntries, shapeOf } from '../plugin/tools/lib/open-items.js';
 import { chooseItems } from '../plugin/tools/lib/sprint.js';
 import { gitEnv } from '../plugin/tools/lib/git-env.js';
@@ -197,6 +197,45 @@ describe('filing', () => {
   });
 });
 
+describe("adding the person's words to an open entry", () => {
+  it('quotes and dates them at the end of that entry, changes nothing else, and commits', () => {
+    const r = appendWords(dir, { title: 'export reports as csv files', words: 'Also as Excel.\n## not a heading', date: DATE });
+    expect(r).toMatchObject({ ok: true, file: '.planning/BACKLOG.md', title: 'Export reports as CSV files', committed: true });
+    const md = backlog();
+    expect(md).toContain(`### Export reports as CSV files\nUsers want CSV.\n\nAdded ${DATE} with /sig:add, in the person's words:\n\n> Also as Excel.\n> ## not a heading\n\n### ~~Print a report header~~`);
+    expect(parseEntries(md).map((e) => e.heading)).toEqual(parseEntries(BACKLOG).map((e) => e.heading));
+    expect(git('status', '--porcelain').stdout).toBe('');
+  });
+  it('refuses a done entry, an unknown title and secrets', () => {
+    expect(appendWords(dir, { title: 'Print a report header', words: 'w', date: DATE })).toMatchObject({ ok: false, why: expect.stringMatching(/no open entry/) });
+    expect(appendWords(dir, { title: 'Nothing like this exists', words: 'w', date: DATE }).ok).toBe(false);
+    expect(appendWords(dir, { title: 'Export reports as CSV files', words: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789AB', date: DATE }).ok).toBe(false);
+    expect(backlog()).toBe(BACKLOG);
+  });
+  it('puts the words above the divider of a classic-shape bug', () => {
+    const flat = '# Bugs\n\n## Sidebar times do not update\n\n**Status:** needs-triage\n\nDetails.\n\n---\n\n## Another bug in the list\n\nMore.\n';
+    writeFileSync(join(dir, '.planning', 'BUGS.md'), flat);
+    expect(appendWords(dir, { title: 'Sidebar times do not update', words: 'Seen again.', date: DATE }).ok).toBe(true);
+    expect(readFileSync(join(dir, '.planning', 'BUGS.md'), 'utf8')).toBe(flat.replace('Details.\n\n---', `Details.\n\nAdded ${DATE} with /sig:add, in the person's words:\n\n> Seen again.\n\n---`));
+  });
+});
+
+describe('a BUGS.md in the classic shape (each bug its own ## heading)', () => {
+  const FLAT = '# Bugs\n\n## Snapshot load uses strict validation\n\n**Status:** fixed in PR #160\n\nDetails.\n\n---\n\n## Sidebar times do not update\n\n**Status:** needs-triage\n\nDetails.\n';
+  beforeEach(() => writeFileSync(join(dir, '.planning', 'BUGS.md'), FLAT));
+  it('adds the new bug in that shape at the end, with no section, and leaves the others as they were', () => {
+    expect(flatBugs(FLAT)).toBe(true);
+    expect(file({ kind: 'bug', title: 'Export button does nothing on Safari', words: 'Click it, nothing.' })).toMatchObject({ ok: true, committed: true });
+    const md = readFileSync(join(dir, '.planning', 'BUGS.md'), 'utf8');
+    expect(md).toBe(`${FLAT}\n## Export button does nothing on Safari\n\n**Status:** needs-triage\n\nFiled ${DATE} with /sig:add, in the person's words:\n\n> Click it, nothing.\n\n---\n`);
+    expect(parseEntries(md).filter((e) => e.level === 2).map((e) => e.title)).toEqual(['Snapshot load uses strict validation', 'Sidebar times do not update', 'Export button does nothing on Safari']);
+  });
+  it('counts its ## bugs as open entries for repeats', () => {
+    expect(file({ kind: 'bug', title: 'Sidebar times do not update' })).toMatchObject({ ok: false, why: expect.stringMatching(/already open .*BUGS\.md/) });
+    expect(file({ kind: 'bug', title: 'Sidebar times never update at all' })).toMatchObject({ ok: false, why: expect.stringMatching(/look close/) });
+  });
+});
+
 describe('the script', () => {
   const run = (args, input = '') => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, input, encoding: 'utf8', env: { ...process.env, ...gitEnv(dir) } });
   it('lists sections with their open items, and files the words from stdin verbatim', () => {
@@ -218,6 +257,13 @@ describe('the script', () => {
     const page = readFileSync(join(ROOT, 'plugin', 'commands', 'add.md'), 'utf8');
     expect(page).toMatch(/add <<'SIGNAL_END_OF_WORDS'\nTitle: <title>\nSection: <section>\n\n/);
     expect(page).not.toMatch(/--title|--section/);
+  });
+
+  it('lists a classic-shape BUGS.md as its bugs, not as sections', () => {
+    writeFileSync(join(dir, '.planning', 'BUGS.md'), '# Bugs\n\n## Sidebar times do not update\n\nDetails.\n');
+    expect(run(['sections', '--bug']).stdout).toMatch(/each bug as its own `## ` heading.*leave|give a title and no section[\s\S]*- Sidebar times do not update\n/);
+    const r = run(['add', '--bug'], 'Title: Export button does nothing on Safari\n\nClick it.\n');
+    expect(r.stdout).toMatch(/filed "Export button does nothing on Safari" in \.planning\/BUGS\.md, line \d+, and committed\./);
   });
 
   it('says no and exits 1 when it refuses, and says the mode', () => {
