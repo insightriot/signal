@@ -319,6 +319,57 @@ describe('show-open-items.js and check-limits-filed.js', () => {
     expect(run('check-limits-filed.js', stopFor(session)).status).toBe(2);
   });
 
+  it('does not count commits that were on other branches, or fetched, before the build as this build', () => {
+    const dir = project();
+    const g = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: dir });
+    g('add', '-A');
+    g('commit', '-qm', 'base');
+    // Another branch already ahead with code, and a remote-tracking ref ahead, before the note.
+    g('switch', '-q', '-c', 'other');
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'other.ts'), 'export {};\n');
+    g('add', '-A');
+    g('commit', '-qm', 'other work');
+    g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    g('switch', '-q', '-');
+    const session = randomUUID();
+    run('show-open-items.js', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: dir, prompt: '/sig:add Planner: water reminders, and snooze too' });
+    // Commits fetched after the note are not this build's either.
+    g('switch', '-q', 'other');
+    writeFileSync(join(dir, 'src', 'later.ts'), 'export {};\n');
+    g('add', '-A');
+    g('commit', '-qm', 'fetched later');
+    g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    g('reset', '-q', '--hard', 'HEAD~1');
+    g('switch', '-q', '-');
+    const stop = { hook_event_name: 'Stop', session_id: session, cwd: dir, last_assistant_message: "Added your words to it. It hasn't been sized yet; I built nothing." };
+    expect(run('check-limits-filed.js', stop)).toMatchObject({ status: 0, stderr: '' });
+  });
+
+  it('sends the agent back once when it crossed off the item it built', () => {
+    const dir = project();
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base'], { cwd: dir });
+    const session = randomUUID();
+    run('show-open-items.js', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: dir, prompt: 'Build Planner: water reminders' });
+    const built = 'Send a reminder when a bed needs water.\nFiles: `src/remind.ts`\nChecks:\n- it sends; not testable by code (a fixture)\n\nBuilt: reminders.';
+    writeFileSync(
+      join(dir, '.planning', 'BACKLOG.md'),
+      BACKLOG.replace('### Planner: water reminders · **roadmap** · small\nSend a reminder when a bed needs water.', `### ~~Planner: water reminders~~ · **DONE — 2026-12-11**\n${built}`),
+    );
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'remind.ts'), 'export {};\n');
+    const stop = { hook_event_name: 'Stop', session_id: session, cwd: dir, last_assistant_message: 'Built the reminders.' };
+    const r = run('check-limits-filed.js', stop);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/you crossed off "Planner: water reminders" in its heading\. Signal crosses an item off itself/);
+    // Left open with its Built: line, the same build passes.
+    writeFileSync(join(dir, '.planning', 'BACKLOG.md'), BACKLOG.replace('Send a reminder when a bed needs water.', built));
+    const again = randomUUID();
+    run('show-open-items.js', { hook_event_name: 'UserPromptSubmit', session_id: again, cwd: dir, prompt: 'Build Planner: water reminders' });
+    expect(run('check-limits-filed.js', { ...stop, session_id: again }).stderr).not.toMatch(/crossed off/);
+  });
+
   it('lets the stop happen once the limit is filed', () => {
     const dir = project();
     const session = randomUUID();

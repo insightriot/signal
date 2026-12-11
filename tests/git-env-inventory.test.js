@@ -23,8 +23,8 @@
 //     runs `gh` with its own;
 //   - what is spread into `env` AFTER `...gitEnv(<folder>)`
 //     (`{ ...gitEnv(baseDir), ...ORIGIN_FETCH_ENV }`, `state.js`): a later key
-//     could put back a variable `gitEnv` took out. The one such spread adds
-//     four prompt-and-ssh settings;
+//     could put back a variable `gitEnv` took out. The two such spreads
+//     (`state.js`, `confirm-built.js`) add four prompt-and-ssh settings;
 //   - a `cwd` that comes from a spread (`{ ...opts, env: gitEnv(root) }`,
 //     `adherence-harness.js`): the folder is not compared with it;
 //   - `git-env.js` itself, whose one git call is `git --version`, run from
