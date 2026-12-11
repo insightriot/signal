@@ -21,6 +21,7 @@ function collect() {
   const files = [
     ...readdirSync(join(ROOT, 'plugin', 'commands')).map((f) => 'commands/' + f),
     'references/anti-rationalization.md',
+    'references/add-classic.md',
     'agents/support/phase-gate-enforcer.md',
   ];
   const seen = new Set();

@@ -27,7 +27,7 @@ shaping failure does not merely underperform — **it backfires**.
 
 ## Shaping — stated as recipes
 
-### `commands/add.md`
+### `references/add-classic.md`
 
 - **The body written is byte-identical to what the user typed** — same characters, same casing, same punctuation. Capture is a recording, not an edit.
 - **The file's shape is: one heading, then entries appended in order.** New content goes at the end of its section and nowhere else.
@@ -81,7 +81,7 @@ output. Listed so the classification is complete rather than asserted.
 - "The deadline is too tight"
 - "It's a minor issue"
 
-### `commands/add.md` (6)
+### `references/add-classic.md` (6)
 
 - "Just use `appendFile` — `atomicWrite` is overkill."
 - "Skip the lock — solo dev never races."
@@ -147,7 +147,7 @@ output. Listed so the classification is complete rather than asserted.
 - "The deadline is too tight"
 - "It's a minor issue"
 
-### `commands/add.md` (6)
+### `references/add-classic.md` (6)
 
 - "Just use `appendFile` — `atomicWrite` is overkill."
 - "Skip the lock — solo dev never races."

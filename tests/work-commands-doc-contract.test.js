@@ -23,7 +23,11 @@ const AC34 = [
   'advise', 'add', 'plan', 'ship', 'status', 'resume', 'drive',
   'item', 'docs-sweep', 'docs-migrate', 'new-project',
 ];
-const read = (name) => readFileSync(join(COMMANDS, `${name}.md`), 'utf-8');
+// `/sig:add` is two files since 2026-12-11: the short command, and the classic capture it sends a
+// work-store project to.
+const read = (name) =>
+  readFileSync(join(COMMANDS, `${name}.md`), 'utf-8') +
+  (name === 'add' ? '\n' + readFileSync(join(ROOT, 'plugin', 'references', 'add-classic.md'), 'utf-8') : '');
 
 // Every name a lib module exports, read from source (importing all of them
 // would run their module bodies).

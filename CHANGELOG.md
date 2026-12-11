@@ -6,6 +6,34 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.59] — 2026-12-11 — /sig:add files straight into the backlog
+
+### What you can now do
+
+**[BREAKING]** `/sig:add "…"` files new work where `/sig:build` and `/sig:sprint` look for it: an open `### ` item in
+`.planning/BACKLOG.md` (`--bug`: `BUGS.md`, `--question`: `OPEN-QUESTIONS.md`). Before, it wrote to
+the capture inbox, which neither reads, so a captured idea could not be built until someone moved it
+by hand. The agent picks the title and the `## ` section the item belongs to; a script does the
+writing and the checks, and commits that one file. It refuses an item that is already open, asks
+about one that looks close (and the agent asks you first when an open item may be the same work in
+other words), refuses a title Signal would misread (a strike mark, DONE, one too short
+to find again), and stops on what looks like a secret until you say keep. Your words are kept
+exactly, quoted, so no line of them is read as a heading or a `Picked:` line. After writing, it reads
+the file back and checks that `/sig:build "<title>"` finds the item. The command is now a page long.
+When an item is already open, `/sig:add` adds your new words to it, quoted and dated, the same way.
+A `BUGS.md` in the old shape, each bug its own `## ` heading, gets new bugs in that shape. Ideas
+already in the inbox are not moved. A project on the work store, or one with the old inbox and no
+`BACKLOG.md`, keeps the classic capture unchanged (`plugin/references/add-classic.md`); only there do
+`--milestone` and the inbox remain.
+
+### Fixed
+
+The end-of-build check no longer sends back a session that built nothing. It ran whenever a request
+named a backlog item, so a `/sig:add` that added words to an open item was sent back over "It hasn't
+been sized yet", and the person's answer was replaced by the agent arguing with the check (found in
+a real run). It now runs only when a file outside `.planning/` changed, or the item was marked done
+or given a `Built:` line.
+
 ## [0.1.58] — 2026-12-08 — Fewer false send-backs from the end-of-build check
 
 ### Fixed

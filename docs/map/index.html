@@ -501,7 +501,7 @@
      ██ ██ ██    ██ ██  ████ ██   ██ ██
 ███████ ██  ██████  ██   ███ ██   ██ ███████</pre>
 <p class="tagline">Open problems read before a build, limits filed after it.</p>
-<p class="meta">Map &middot; v0.1.58 &middot; <a href="../commands/">commands/</a> &middot; <a href="../.planning/PROJECT.md">PROJECT.md § Vocabulary</a> &middot; <a href="../references/tier-definitions.md">tier-definitions.md</a></p>
+<p class="meta">Map &middot; v0.1.59 &middot; <a href="../commands/">commands/</a> &middot; <a href="../.planning/PROJECT.md">PROJECT.md § Vocabulary</a> &middot; <a href="../references/tier-definitions.md">tier-definitions.md</a></p>
 </header>
 <p class="meta" style="border-left:3px solid var(--accent);padding:10px 14px;margin:18px 0;"><strong>This map lists everything that ships, including the frozen parts.</strong> Signal's core is now <code>/sig:build</code>: see the <a href="https://github.com/InsightRiot/signal/blob/main/README.md">README</a>. Calibration, the tiers and the six-phase workflow below still ship for one project in production, but are frozen and due to be archived.</p>
 
@@ -839,10 +839,10 @@ const COMMANDS = [
       {
         name: '/sig:add',
         tags: ['not phase-gated'],
-        summary: 'Capture-and-route new work. Default appends a stamped entry to ISSUES-INBOX.md after a sensitive-data scrub + atomic write — or, with the work-item store on, creates an item file in .planning/work/inbox/.',
+        summary: 'Files new work as an open item in BACKLOG.md, in the person\'s words, under the section it belongs to, checked and committed, so /sig:build and /sig:sprint find it. Refuses a repeat and asks about a close match. A work-store project keeps the classic capture.',
         flags: [
-          { f: '--question', d: 'Route the entry to OPEN-QUESTIONS.md instead.' },
-          { f: '--milestone [N]', d: 'Route the entry to a milestone holding section.' },
+          { f: '--bug', d: 'File it in BUGS.md instead.' },
+          { f: '--question', d: 'File it in OPEN-QUESTIONS.md instead.' },
         ],
       },
       {
