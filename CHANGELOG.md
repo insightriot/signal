@@ -6,6 +6,23 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.59] — 2026-12-11 — /sig:add files straight into the backlog
+
+### What you can now do
+
+`/sig:add "…"` files new work where `/sig:build` and `/sig:sprint` look for it: an open `### ` item in
+`.planning/BACKLOG.md` (`--bug`: `BUGS.md`, `--question`: `OPEN-QUESTIONS.md`). Before, it wrote to
+the capture inbox, which neither reads, so a captured idea could not be built until someone moved it
+by hand. The agent picks the title and the `## ` section the item belongs to; a script does the
+writing and the checks, and commits that one file. It refuses an item that is already open, asks
+about one that looks close (and the agent asks you first when an open item may be the same work in
+other words), refuses a title Signal would misread (a strike mark, DONE, one too short
+to find again), and stops on what looks like a secret until you say keep. Your words are kept
+exactly, quoted, so no line of them is read as a heading or a `Picked:` line. After writing, it reads
+the file back and checks that `/sig:build "<title>"` finds the item. The command is now a page long.
+A project on the work store, or one with the old inbox and no `BACKLOG.md`, keeps the classic capture
+unchanged (`plugin/references/add-classic.md`).
+
 ## [0.1.58] — 2026-12-08 — Fewer false send-backs from the end-of-build check
 
 ### Fixed

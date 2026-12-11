@@ -26,7 +26,7 @@ export const ROOT = join(__dirname, '..', 'plugin');
 // Milestone / Epic / Slice / Task addressing. Scanned per line (mirroring
 // tests/helpers/template-lint.js#findJargonHits) so errors carry line numbers.
 const BANNED_VOCABULARY = [{ term: 'tranche', re: /tranche/i }];
-const VOCABULARY_LINTED_FILES = ['commands/add.md', 'tools/lib/add.js'];
+const VOCABULARY_LINTED_FILES = ['commands/add.md', 'references/add-classic.md', 'tools/lib/add.js', 'tools/lib/backlog-add.js'];
 
 /**
  * Scan the vocabulary-linted files for banned legacy terms and push one error

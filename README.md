@@ -121,7 +121,7 @@ Plain `.md` files in `.planning/`, kept in git:
 - **`BACKLOG.md`**: `## ` sections, each item a `### <title>` with a short description of what is wanted and why. Done items stay in the file, struck through and dated, with their `Built:` line.
 - **`BUGS.md`**: bugs, in the same shape.
 
-`/sig:add "…"` captures an idea without stopping your work (`--bug "…"` files it to `BUGS.md`).
+`/sig:add "…"` files new work as an open item in `BACKLOG.md`, in your words, under the section it belongs to, and commits it, so `/sig:build` and `/sig:sprint` can find it. It refuses an item that is already open and asks about one that looks close (`--bug "…"` files it to `BUGS.md`).
 
 **Keep `.planning/` in git; do not add it to `.gitignore`.** It is the project's memory: what was built, why, and what was left open.
 

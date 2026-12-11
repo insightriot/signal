@@ -164,13 +164,13 @@ describe('AC1.4 — entries already stranded below the tally are reported', () =
 
 describe('AC1.5 — the command file no longer states the wrong belief', () => {
   it('add.md does not claim BUGS.md has no footer to rewrite', () => {
-    const md = readFileSync(join(ROOT, 'plugin/commands/add.md'), 'utf8');
+    const md = readFileSync(join(ROOT, 'plugin/references/add-classic.md'), 'utf8');
     expect(md).not.toMatch(/BUGS[^.]*\.md[^\n]*no footer to rewrite/i);
     expect(md).not.toMatch(/no footer to rewrite[^\n]*BUGS/i);
   });
 
   it('add.md says the tally is re-derived on capture', () => {
-    const md = readFileSync(join(ROOT, 'plugin/commands/add.md'), 'utf8');
+    const md = readFileSync(join(ROOT, 'plugin/references/add-classic.md'), 'utf8');
     expect(md).toMatch(/re-derive|rederive/i);
   });
 });
