@@ -289,6 +289,24 @@ describe('show-open-items.js and check-limits-filed.js', () => {
     let session = named();
     writeFileSync(join(dir, '.planning', 'BACKLOG.md'), BACKLOG.replace('Send a reminder when a bed needs water.', 'Send a reminder when a bed needs water.\n\n> and snooze too'));
     expect(run('check-limits-filed.js', stopFor(session))).toMatchObject({ status: 0, stderr: '' });
+    // Its note is gone, so a later prompt about other work is not checked against this item (found by review).
+    run('show-open-items.js', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: dir, prompt: 'fix the typo in the header' });
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'header.ts'), 'export {};\n');
+    expect(run('check-limits-filed.js', stopFor(session))).toMatchObject({ status: 0, stderr: '' });
+    rmSync(join(dir, 'src'), { recursive: true });
+    // A build committed on a branch the session then left still counts as a build (found by review).
+    session = named();
+    const g = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: dir });
+    g('stash', '-u');
+    g('switch', '-q', '-c', 'feat-x');
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'remind.ts'), 'export {};\n');
+    g('add', '-A');
+    g('commit', '-qm', 'build');
+    g('switch', '-q', '-');
+    expect(run('check-limits-filed.js', stopFor(session)).status).toBe(2);
+    g('branch', '-D', 'feat-x');
     // A code file changed: a build, checked as before.
     session = named();
     mkdirSync(join(dir, 'src'), { recursive: true });

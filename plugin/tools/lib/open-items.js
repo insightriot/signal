@@ -323,7 +323,9 @@ export function checkFiled({ message, before, after, targetTitle, items = [] }) 
   if (limits.length === 0) return { ok: true, limits };
   const key = (e) => norm(e.title);
   const had = new Set(parseEntries(before).filter((e) => !e.done).map(key));
-  const added = parseEntries(after).filter((e) => !e.done && e.level >= 3 && !had.has(key(e)));
+  // A `## ` heading with text straight under it is an entry too: a bug in a BUGS.md that gives each
+  // bug its own `## ` heading (the classic shape). A new section has its items under `### `.
+  const added = parseEntries(after).filter((e) => !e.done && (e.level >= 3 || (e.level === 2 && e.body)) && !had.has(key(e)));
   const beforeTarget = parseEntries(before).find((e) => targetTitle && key(e) === norm(targetTitle));
   const afterTarget = parseEntries(after).find((e) => targetTitle && key(e) === norm(targetTitle));
   const newLimitText = afterTarget ? limitLines(afterTarget.body).filter((l) => !limitLines(beforeTarget?.body ?? '').includes(l)) : [];

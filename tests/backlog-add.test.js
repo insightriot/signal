@@ -172,6 +172,7 @@ describe('filing', () => {
   it('refuses a missing section unless told to add it, and empty words; writes nothing when it refuses', () => {
     expect(file({ title: 'Send invoices by email', section: 'Billing' })).toMatchObject({ ok: false, why: expect.stringMatching(/no section "Billing" \(it has "Reports", "Accounts"/) });
     expect(file({ title: 'Send invoices by email', section: 'Reports', words: '  \n' })).toMatchObject({ ok: false, why: expect.stringMatching(/empty/) });
+    expect(file({ title: 'Send invoices by email', section: '## Billing', newSection: true })).toMatchObject({ ok: false, why: expect.stringMatching(/without the `## `/) });
     expect(backlog()).toBe(BACKLOG);
     expect(file({ title: 'Send invoices by email', section: 'Billing', newSection: true }).ok).toBe(true);
     expect(sectionsOf(backlog()).map((s) => s.name)).toEqual(['Reports', 'Accounts', 'Billing']);
@@ -212,6 +213,12 @@ describe("adding the person's words to an open entry", () => {
     expect(appendWords(dir, { title: 'Export reports as CSV files', words: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789AB', date: DATE }).ok).toBe(false);
     expect(backlog()).toBe(BACKLOG);
   });
+  it('puts the words before a deeper sub-heading of the entry, not inside it (found by review)', () => {
+    writeFileSync(join(dir, '.planning', 'BACKLOG.md'), BACKLOG.replace('Users want CSV.', 'Users want CSV.\n\n#### Notes\nmore'));
+    expect(appendWords(dir, { title: 'Export reports as CSV files', words: 'Also Excel.', date: DATE }).ok).toBe(true);
+    expect(backlog()).toContain(`Users want CSV.\n\nAdded ${DATE} with /sig:add, in the person's words:\n\n> Also Excel.\n\n#### Notes\nmore`);
+  });
+
   it('puts the words above the divider of a classic-shape bug', () => {
     const flat = '# Bugs\n\n## Sidebar times do not update\n\n**Status:** needs-triage\n\nDetails.\n\n---\n\n## Another bug in the list\n\nMore.\n';
     writeFileSync(join(dir, '.planning', 'BUGS.md'), flat);
@@ -230,6 +237,17 @@ describe('a BUGS.md in the classic shape (each bug its own ## heading)', () => {
     expect(md).toBe(`${FLAT}\n## Export button does nothing on Safari\n\n**Status:** needs-triage\n\nFiled ${DATE} with /sig:add, in the person's words:\n\n> Click it, nothing.\n\n---\n`);
     expect(parseEntries(md).filter((e) => e.level === 2).map((e) => e.title)).toEqual(['Snapshot load uses strict validation', 'Sidebar times do not update', 'Export button does nothing on Safari']);
   });
+  it('is not mistaken for a sectioned file whose bugs are all gone (found by review)', () => {
+    expect(flatBugs('# Bugs\n\n## Payments\n\n## Accounts\n')).toBe(false);
+  });
+
+  it('counts a bug filed this way as filed for the end-of-build check (found by review)', () => {
+    const before = `${BACKLOG}\n${FLAT}`;
+    expect(file({ kind: 'bug', title: 'Timer drifts while asleep', words: 'It drifts.' }).ok).toBe(true);
+    const after = `${BACKLOG}\n${readFileSync(join(dir, '.planning', 'BUGS.md'), 'utf8')}`;
+    expect(checkFiled({ message: 'Known limits:\n- the timer drifts on sleep', before, after, targetTitle: 'Export reports as CSV files' }).ok).toBe(true);
+  });
+
   it('counts its ## bugs as open entries for repeats', () => {
     expect(file({ kind: 'bug', title: 'Sidebar times do not update' })).toMatchObject({ ok: false, why: expect.stringMatching(/already open .*BUGS\.md/) });
     expect(file({ kind: 'bug', title: 'Sidebar times never update at all' })).toMatchObject({ ok: false, why: expect.stringMatching(/look close/) });

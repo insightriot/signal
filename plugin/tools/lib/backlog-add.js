@@ -98,7 +98,8 @@ export function sectionsOf(md) {
  */
 export function flatBugs(md) {
   const e = parseEntries(md);
-  return e.some((x) => x.level === 2) && !e.some((x) => x.level >= 3);
+  // A section-shaped file whose bugs are all gone has `## ` headings with nothing under them: not flat.
+  return e.some((x) => x.level === 2 && x.body) && !e.some((x) => x.level >= 3);
 }
 
 /** The flat-shape bug entry, as the classic capture wrote it. */
@@ -196,6 +197,7 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   const file = join(root, '.planning', FILES[kind]);
   const md = readOr(file);
   const flat = kind === 'bug' && flatBugs(md);
+  if (/^\s*#/.test(String(section ?? ''))) return { ok: false, why: 'Not filed: give the section name without the `## ` in front.' };
   if (!flat && !String(section ?? '').trim()) return { ok: false, why: 'Not filed: no section given. Run `sections` and pick the `## ` section it belongs to.' };
   if (!String(w ?? '').trim()) return { ok: false, why: "Not filed: the person's words are empty. Pass them on stdin." };
   const hits = scrubSensitive(`${t}\n${w}`).hits;
@@ -280,7 +282,8 @@ export function appendWords(root, { title, words: w, date, keepSensitive = false
     for (let i = target.line; i < lines.length; i++) {
       if (FENCE_RE.test(lines[i])) fence = !fence;
       const m = fence ? null : lines[i].match(HEADING_RE);
-      if (m && m[1].length <= target.level) {
+      // Any heading ends the entry's own text, as parseEntries reads it (found by review).
+      if (m) {
         end = i;
         break;
       }
@@ -295,7 +298,9 @@ export function appendWords(root, { title, words: w, date, keepSensitive = false
     const again = afterEntries.find((e) => e.line === target.line);
     if (afterEntries.map((e) => `${e.level} ${e.heading}`).join('\n') !== before || !again?.body.includes(quoteWords(w)))
       return { ok: false, why: 'Not added: the words did not read back inside that entry. Nothing was written.' };
-    writeFileSync(file, next);
+    const tmp = `${file}.signal-add-${process.pid}`;
+    writeFileSync(tmp, next);
+    renameSync(tmp, file);
     let committed = false;
     let note = '';
     if (commit) {

@@ -64,14 +64,20 @@ function drafted(root, path) {
   }
 }
 
-/** Whether any file outside .planning/ changed since `base`, committed or not. */
+/**
+ * Whether anything outside this project's .planning/ changed since `base`: in the working tree,
+ * untracked, or in a commit on any branch (a build committed on a branch the session then left).
+ * The whole repository counts, so a project in a subfolder sees a change elsewhere in it.
+ */
 function builtSince(root, base) {
   const git = (...a) => spawnSync('git', a, { cwd: root, env: gitEnv(root), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const diff = git('diff', '--name-only', base, '--', '.', ':(exclude).planning');
-  const added = git('ls-files', '--others', '--exclude-standard', '--', '.', ':(exclude).planning');
+  const where = ['--', ':/', ':(exclude).planning'];
+  const diff = git('diff', '--name-only', base, ...where);
+  const added = git('ls-files', '--others', '--exclude-standard', ...where);
+  const commits = git('log', '--all', '--format=%H', '-1', `^${base}`, ...where);
   // If git cannot answer, count it as built: the check runs, as it did before.
-  if (diff.status !== 0 || added.status !== 0) return true;
-  return Boolean(diff.stdout.trim() || added.stdout.trim());
+  if (diff.status !== 0 || added.status !== 0 || commits.status !== 0) return true;
+  return Boolean(diff.stdout.trim() || added.stdout.trim() || commits.stdout.trim());
 }
 
 /** Whether the note's item is now done, or has a Built: line it did not have before. */
@@ -109,8 +115,12 @@ function main() {
   // Nothing was built: no file outside .planning/ changed since the note, and the item was not marked
   // done or given a Built: line. A session that only filed or talked about an item it named (a
   // /sig:add of an open item, in a real run) is not a build, and sending it back buries its answer.
-  // The note stays, for a later prompt in this session that does build.
-  if (note.base && !builtSince(root, note.base) && !finishedNow(note, recordsText(root))) return 0;
+  // The note goes too: kept, a later prompt about other work would be checked against this item
+  // (found by review). A later prompt that names the item leaves a new note.
+  if (note.base && !builtSince(root, note.base) && !finishedNow(note, recordsText(root))) {
+    if (!drafted(root, notePath(event.session_id, root))) rmSync(notePath(event.session_id, root), { force: true });
+    return 0;
+  }
   const message =
     typeof event.last_assistant_message === 'string' ? event.last_assistant_message : event.transcript_path ? lastFromTranscript(event.transcript_path) : '';
   const after = recordsText(root);
