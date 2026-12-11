@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { addEntry, addMode, duplicatesOf, insertEntry, quoteWords, sectionsOf, titleProblem } from '../plugin/tools/lib/backlog-add.js';
+import { addEntry, addMode, duplicatesOf, insertEntry, parseInput, quoteWords, sectionsOf, titleProblem } from '../plugin/tools/lib/backlog-add.js';
 import { checkFiled, matchItem, parseEntries, shapeOf } from '../plugin/tools/lib/open-items.js';
 import { chooseItems } from '../plugin/tools/lib/sprint.js';
 import { gitEnv } from '../plugin/tools/lib/git-env.js';
@@ -206,6 +206,20 @@ describe('the script', () => {
     expect(r.stdout).toMatch(/filed "Email a weekly report summary" in \.planning\/BACKLOG\.md, line \d+, under "Reports", and committed\. It is not sized yet/);
     expect(backlog()).toContain('> Monday $HOME `x` "quoted"\n');
   });
+  it('takes the title and section on stdin, so the shell expands nothing in them (found by the PR review)', () => {
+    const input = 'Title: Handle the `--force` flag and $(whoami) "quoted"\nSection: Reports\n\nWords with `ticks` and $(id).\n\nSecond paragraph.\n';
+    expect(parseInput(input)).toEqual({ title: 'Handle the `--force` flag and $(whoami) "quoted"', section: 'Reports', words: 'Words with `ticks` and $(id).\n\nSecond paragraph.\n' });
+    expect(parseInput('Title: x\nwords straight away').error).toMatch(/line 2/);
+    const r = run(['add'], input);
+    expect(r.status).toBe(0);
+    expect(backlog()).toContain('### Handle the `--force` flag and $(whoami) "quoted"\n');
+    expect(backlog()).toContain('> Words with `ticks` and $(id).\n>\n> Second paragraph.\n');
+    // The page tells the agent to pass them inside the quoted block, never as arguments.
+    const page = readFileSync(join(ROOT, 'plugin', 'commands', 'add.md'), 'utf8');
+    expect(page).toMatch(/add <<'SIGNAL_END_OF_WORDS'\nTitle: <title>\nSection: <section>\n\n/);
+    expect(page).not.toMatch(/--title|--section/);
+  });
+
   it('says no and exits 1 when it refuses, and says the mode', () => {
     const r = run(['add', '--title', 'CSV', '--section', 'Reports'], 'w');
     expect(r.status).toBe(1);

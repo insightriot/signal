@@ -42,12 +42,17 @@ their open items.
 ## 4. File it
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/tools/lib/backlog-add.js" add --title "<title>" --section "<section>" <<'SIGNAL_WORDS'
+node "${CLAUDE_PLUGIN_ROOT}/tools/lib/backlog-add.js" add <<'SIGNAL_END_OF_WORDS'
+Title: <title>
+Section: <section>
+
 <the person's words, exactly>
-SIGNAL_WORDS
+SIGNAL_END_OF_WORDS
 ```
 
-Add `--bug` or `--question` if given. If it says **Not filed**, do what it says:
+Write it exactly this way: the title, section and words go inside the quoted block, never as
+arguments, so the shell runs nothing in them. Add `--bug`, `--question` or `--new-section` after
+`add`. If it says **Not filed**, do what it says:
 
 - **Already open:** add the person's words to that entry if they say something new, and commit.
 - **Looks close:** ask the person whether it is one of the entries listed. Only if they say it is new,
@@ -59,4 +64,5 @@ Add `--bug` or `--question` if given. If it says **Not filed**, do what it says:
 ## 5. Tell the person
 
 Say what was filed, where and under which section, from the script's last line. Backlog work is not
-sized yet: say `/sig:build "<title>"` or `/sig:sprint` sizes it with them. Build nothing.
+sized yet: say `/sig:build "<title>"` or `/sig:sprint` sizes it with them. For a bug or a question, do
+not offer `/sig:build`: it reads only BACKLOG.md. Build nothing.

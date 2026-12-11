@@ -19,7 +19,7 @@ Source-of-truth for facts cross-cited in `README.md` and `SECURITY.md`. Other do
 
 ## Test surface
 
-- **Test count:** 8559
+- **Test count:** 8560
 
 Set at each release by `tools/cut-release.js`, from the same `vitest` run that gates the release — most recently **v0.1.59 (2026-12-11)**. Deriving it any other way undercounts: several suites generate cases in a loop. The cross-file consistency test (`tests/cross-file-consistency.test.js`) asserts that any test-count mention in README or SECURITY.md matches this value.
 

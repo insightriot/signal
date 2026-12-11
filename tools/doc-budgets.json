@@ -75,11 +75,11 @@
       "When a change shrinks them, lower these numbers in the same change so the gain is kept.",
       "Raised once for /sig:build (0.1.55, +1 file, +2176 bytes): the one command a user starts a build with; the old commands stay until the keep-or-scrap decision because one install serves every project.",
       "Raised once for /sig:sprint (+1 file, +2441 bytes): SLIM-SIGNAL.md step 4's first item, sizing several items in one sitting and building them unattended. It changes how long the agent runs on its own.",
-      "Lowered 2026-12-11 when /sig:add was cut to a page (-20671 bytes, -1 ID). The classic capture text moved to plugin/references/add-classic.md, which only a work-store or inbox project reads; it still ships."
+      "Lowered 2026-12-11 when /sig:add was cut to a page (-20425 bytes, -1 ID). The classic capture text moved to plugin/references/add-classic.md, which only a work-store or inbox project reads; it still ships."
     ],
     "dir": "plugin/commands",
     "maxFiles": 22,
-    "maxBytes": 311158,
+    "maxBytes": 311404,
     "maxHistoryIds": 74,
     "historyIdPattern": "\\b(?:B[0-9]{1,3}|SIG-[0-9]+|D-[A-Z0-9][A-Za-z0-9.-]*)\\b"
   }

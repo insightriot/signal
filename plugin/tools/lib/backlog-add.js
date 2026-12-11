@@ -17,8 +17,10 @@
 //
 // usage: node backlog-add.js mode
 //        node backlog-add.js sections [--bug|--question]
-//        node backlog-add.js add --title "<title>" --section "<section>" [--new-section] [--bug|--question]
-//                                [--not-a-duplicate] [--keep-sensitive]   (the person's words on stdin)
+//        node backlog-add.js add [--new-section] [--bug|--question] [--not-a-duplicate] [--keep-sensitive]
+//          with stdin: a `Title: <title>` line, a `Section: <section>` line, a blank line, then the
+//          person's words. The title and section come in on stdin, not as arguments, so the shell
+//          never expands a backtick, `$(...)` or quote in them (found by the PR review).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
@@ -233,6 +235,19 @@ function classicWords(mode) {
     : 'This project captures to its inbox (.planning/ISSUES-INBOX.md or FUTURE-IDEAS.md) and has no BACKLOG.md. Use the classic /sig:add: follow ${CLAUDE_PLUGIN_ROOT}/references/add-classic.md.';
 }
 
+/** stdin for `add`: `Title:` and `Section:` lines, a blank line, then the words verbatim. */
+export function parseInput(text) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = {};
+  let i = 0;
+  for (; i < lines.length && lines[i].trim(); i++) {
+    const m = /^(Title|Section):\s?(.*)$/i.exec(lines[i]);
+    if (!m) return { error: `stdin line ${i + 1} is not a \`Title:\` or \`Section:\` line; put a blank line before the words` };
+    out[m[1].toLowerCase()] = m[2].trim();
+  }
+  return { ...out, words: lines.slice(i + 1).join('\n') };
+}
+
 export function parseArgs(argv) {
   const o = { cmd: argv[0], kind: 'backlog' };
   for (let i = 1; i < argv.length; i++) {
@@ -284,14 +299,23 @@ function main(argv) {
     return 0;
   }
   if (o.cmd === 'add') {
-    const r = addEntry(root, { ...o, words: readFileSync(0, 'utf8'), date: new Date().toISOString().slice(0, 10) });
+    // With --title given as an argument (tests), all of stdin is the words.
+    const raw = readFileSync(0, 'utf8');
+    const input = o.title === undefined ? parseInput(raw) : { words: raw };
+    if (input.error) {
+      say(`Not filed: ${input.error}.`);
+      return 1;
+    }
+    o.title ??= input.title;
+    o.section ??= input.section;
+    const r = addEntry(root, { ...o, words: input.words, date: new Date().toISOString().slice(0, 10) });
     if (!r.ok) {
       say(r.why);
       return 1;
     }
     say(
-      `filed "${o.title.trim()}" in ${r.file}, line ${r.line}, under "${o.section.trim()}"${r.committed ? ', and committed' : ''}. ` +
-        (o.kind === 'backlog' ? `It is not sized yet: /sig:build "${o.title.trim()}" or /sig:sprint sizes it with the person.` : '') +
+      `filed "${String(o.title).trim()}" in ${r.file}, line ${r.line}, under "${String(o.section).trim()}"${r.committed ? ', and committed' : ''}. ` +
+        (o.kind === 'backlog' ? `It is not sized yet: /sig:build "${String(o.title).trim()}" or /sig:sprint sizes it with the person.` : '') +
         (r.note ? ` ${r.note}` : ''),
     );
     return 0;
