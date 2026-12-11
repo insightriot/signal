@@ -96,11 +96,11 @@ export function titleProblem(title) {
   if (/[\r\n]/.test(t)) return 'the title has a line break; it must be one line';
   if (t.length > 120) return `the title is ${t.length} characters; keep it under 120 and put the rest in the words`;
   if (t.includes('~~')) return 'the title has `~~`, which marks an entry done';
-  if (/\bDONE\b/.test(t) || /\*\*(?:fixed|closed|resolved)\b/i.test(t)) return 'the title has DONE (or **fixed/closed/resolved), which marks an entry done; reword it';
+  if (/\bdone\b/i.test(t) || /\*\*(?:fixed|closed|resolved)\b/i.test(t)) return 'the title has the word "done" (or **fixed/closed/resolved), which Signal reads as a finished entry; reword it, such as "finished" or "complete"';
   if (t.includes(' · ')) return 'the title has ` · `, after which a heading holds tags, not words; use a dash';
   if (/^#/.test(t)) return 'the title starts with #';
   if (titleOf(t) !== t.replace(/[*_`]/g, '').trim()) return 'the title would be read differently from how it is written; drop the formatting';
-  if (t.length < 12 || words(t).size < 2) return 'the title is too short to find again by name: use at least 12 characters and two words of three letters or more';
+  if (titleOf(t).length < 12 || words(t).size < 2) return 'the title is too short to find again by name: use at least 12 characters and two words of three letters or more';
   return null;
 }
 
@@ -201,9 +201,12 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   // Check what was written before keeping it: the entry is there once, open, in its section, and
   // `/sig:build "<title>"` finds it.
   const after = parseEntries(next);
-  const mine = after.filter((e) => e.level === 3 && e.title === t);
-  if (mine.length !== 1 || mine[0].done || norm(mine[0].section ?? '') !== norm(section)) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
-  if (kind === 'backlog' && matchItem(t, after).target?.title !== t) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
+  // Signal reads a title without `*`, `_` or backticks (`titleOf`), so compare what it will read.
+  // A done entry with the same title is history, not this one.
+  const read = titleOf(t);
+  const mine = after.filter((e) => e.level === 3 && !e.done && e.title === read);
+  if (mine.length !== 1 || norm(mine[0].section ?? '') !== norm(section)) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
+  if (kind === 'backlog' && matchItem(t, after).target !== mine[0]) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
   const keptBefore = parseEntries(md).map((e) => `${e.level} ${e.heading}`);
   const existed = sectionsOf(md).some((x) => norm(x.name) === norm(section));
   const keptAfter = after.filter((e) => e !== mine[0] && (existed || e.level !== 2 || norm(e.heading) !== norm(section))).map((e) => `${e.level} ${e.heading}`);

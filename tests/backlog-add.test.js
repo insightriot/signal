@@ -60,7 +60,8 @@ describe('the title', () => {
     ['', /empty/],
     ['Two\nlines here', /line break/],
     ['~~Struck title here~~', /`~~`/],
-    ['Show the DONE badge on cards', /DONE/],
+    ['Show the DONE badge on cards', /"done"/],
+    ['Show the done count per section', /"done"/],
     ['Reports · roadmap tag', /` · `/],
     ['# Heading title here', /starts with #/],
     ['CSV export', /too short/],
@@ -174,6 +175,14 @@ describe('filing', () => {
     expect(backlog()).toBe(BACKLOG);
     expect(file({ title: 'Send invoices by email', section: 'Billing', newSection: true }).ok).toBe(true);
     expect(sectionsOf(backlog()).map((s) => s.name)).toEqual(['Reports', 'Accounts', 'Billing']);
+  });
+
+  it('files a title with code formatting, and a title a done entry already used (found by the PR review)', () => {
+    expect(file({ title: 'Rename the user_id column', section: 'Accounts' })).toMatchObject({ ok: true, committed: true });
+    expect(matchItem('Rename the user_id column', parseEntries(backlog())).target?.title).toBe('Rename the userid column');
+    expect(file({ title: 'Print a report header', section: 'Reports', words: 'It broke again.' })).toMatchObject({ ok: true, committed: true });
+    const both = parseEntries(backlog()).filter((e) => e.title === 'Print a report header');
+    expect(both.map((e) => e.done)).toEqual([true, false]);
   });
 
   it('files a bug as an open ### entry in BUGS.md, which the end-of-build check counts as filed', () => {
