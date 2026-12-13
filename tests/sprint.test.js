@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { addLineToItem, chooseItems, parseArgs, runSprint } from '../plugin/tools/lib/sprint.js';
 import { gitEnv } from '../plugin/tools/lib/git-env.js';
+import { BUGS_MARK } from '../plugin/tools/lib/open-items.js';
 
 const FAKE = join(import.meta.dirname, 'fixtures', 'sprint', 'fake-claude.mjs');
 
@@ -49,7 +50,9 @@ beforeEach(() => {
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
 });
-afterEach(() => {
+afterEach(async () => {
+  // Every test here is synchronous: let the worker answer vitest between them, or a slow run times out.
+  await new Promise((r) => setImmediate(r));
   rmSync(root, { recursive: true, force: true });
   rmSync(fakeDir, { recursive: true, force: true });
   delete process.env.SPRINT_FAKE;
@@ -354,6 +357,176 @@ describe('a sprint', () => {
     expect(r.text).toMatch(/2 built, 0 stopped/);
     expect(git('branch', '--show-current').stdout.trim()).toBe(branch);
   }, 20000);
+});
+
+describe('Signal\'s own test record, .planning/TEST-RUN.json', () => {
+  const record = () => join(root, '.planning', 'TEST-RUN.json');
+
+  it('does not stop a sprint from starting, and is still there after a failed attempt is undone', () => {
+    writeFileSync(record(), '{"mine":true}\n');
+    const r = sprint('denied', { maxItems: 1, retries: 0 });
+    expect(r.text).toMatch(/STOPPED Alpha \(1 attempt,/);
+    expect(readFileSync(record(), 'utf8')).toBe('{"mine":true}\n');
+    expect(git('ls-files', '.planning').stdout).not.toMatch(/TEST-RUN/);
+  });
+
+  it('does not cost a good attempt in a project at EXECUTE, where the commit hook makes the session write it', () => {
+    writeFileSync(join(root, '.planning', 'STATE.md'), '---\nschema_version: 1\nphase: EXECUTE\n---\n');
+    writeFileSync(join(root, 'package.json'), '{"scripts":{"test":"true"}}\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'mid-epic');
+    const r = sprint('testrun', { maxItems: 1 });
+    expect(JSON.parse(readFileSync(join(fakeDir, 'hook.jsonl'), 'utf8'))).toEqual({ before: 2, after: 0 });
+    expect(git('status', '--porcelain').stdout).toBe('?? .planning/TEST-RUN.json\n');
+    expect(r.text).toMatch(/BUILT {3}Alpha \(1 attempt,/);
+  });
+
+  it('is the only file left out, in a project that sits in a subfolder too', () => {
+    const sub = join(root, 'app');
+    mkdirSync(join(sub, '.planning'), { recursive: true });
+    writeFileSync(join(sub, '.planning', 'BACKLOG.md'), BACKLOG);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'sub');
+    writeFileSync(join(sub, '.planning', 'TEST-RUN.json'), '{}');
+    writeFileSync(join(sub, '.planning', 'notes.md'), 'x');
+    writeFileSync(join(root, 'other.txt'), 'x');
+    const r = runSprint(sub, { claude: FAKE, testCommand: 'true' });
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/app\/\.planning\/notes\.md/);
+    expect(r.text).toMatch(/other\.txt/);
+    expect(r.text).not.toMatch(/TEST-RUN/);
+  });
+});
+
+describe('bugs from BUGS.md', () => {
+  const sized = 'Picked: As asked\nFiles: `src/`, `broken`\nChecks:\n- it is gone; not testable by code (a fixture)\n';
+  const bugsPath = () => join(root, '.planning', 'BUGS.md');
+  const bugs = () => readFileSync(bugsPath(), 'utf8');
+  const CLASSIC = `# Bugs
+
+| Bug | Status |
+|---|---|
+| times | open |
+
+## Sidebar times never update
+
+**Status:** needs-triage
+
+They stay put.
+
+${sized}
+### Steps
+
+Wait a minute.
+
+---
+
+## Old crash
+
+**Status:** fixed in PR #9
+
+Gone.
+`;
+  const SECTIONS = `# Bugs\n\n## Sidebar\n\n### Times never update\nThey stay put.\n\n${sized}\n### Unsized bug\nIt is there.\n`;
+  const write = (md) => {
+    writeFileSync(bugsPath(), md);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'bugs');
+  };
+
+  it('builds a picked bug after the backlog items, in either shape of the file', () => {
+    for (const [md, title] of [[CLASSIC, 'Sidebar times never update'], [SECTIONS, 'Times never update']]) {
+      write(md);
+      const r = sprint('build,build,build');
+      expect(calls().map((c) => c.argv[1])).toEqual(['/sig:build Alpha', '/sig:build Beta', `/sig:build ${title}`]);
+      expect(r.text).toMatch(new RegExp(`BUILT {3}${title} \\(BUGS\\.md\\) \\(1 attempt`));
+      expect(r.text).not.toMatch(/Check this one/); // the end-of-build check found the bug, sized, in BUGS.md
+      expect(bugs()).toMatch(/^Built: it/m);
+      git('switch', '-q', 'main');
+    }
+  }, 20000);
+
+  it('stops a bug with a committed line in its own text, above its subheading', () => {
+    write(CLASSIC);
+    const r = sprint('broken', { retries: 0, titles: ['sidebar times never update'] });
+    expect(r.text).toMatch(/STOPPED Sidebar times never update \(BUGS\.md\)/);
+    expect(bugs()).toMatch(/\(a fixture\)\nStopped: \d{4}-\d{2}-\d{2}, by the sprint[^\n]*\n\n### Steps/);
+    expect(git('status', '--porcelain').stdout).toBe('');
+    expect(git('show', '--format=', '--name-only', 'HEAD').stdout.trim()).toBe('.planning/BUGS.md');
+  });
+
+  it('adds the line above the rule that divides a classic bug from the next', () => {
+    const md = CLASSIC.replace(/### Steps[\s\S]*?(?=---)/, '');
+    expect(addLineToItem(md, 'Sidebar times never update', 'Stopped: here.', { bugs: true })).toMatch(/\(a fixture\)\nStopped: here\.\n\n---\n\n## Old crash/);
+  });
+
+  it('refuses a title two items share, and a bug that is finished or unsized', () => {
+    const both = BACKLOG + BUGS_MARK + SECTIONS.replace('Times never update', 'Alpha');
+    for (const titles of [[], ['Alpha']]) {
+      const r = chooseItems(both, titles);
+      expect(r.items.map((e) => e.title)).not.toContain('Alpha');
+      expect(r.skipped.join('\n')).toMatch(/"Alpha" \(BACKLOG\.md line \d+\): BUGS\.md line \d+ has the same title; reword one/);
+    }
+    expect(chooseItems(BACKLOG + BUGS_MARK + CLASSIC, ['Old crash']).skipped[0]).toMatch(/already done/);
+    expect(chooseItems(BACKLOG + BUGS_MARK + SECTIONS, ['Unsized bug']).skipped[0]).toMatch(/no `Picked:` line/);
+  });
+
+  it('a finished item elsewhere with the same title does not block an open bug', () => {
+    const md = BACKLOG.replace('### Alpha', '### ~~Alpha~~ · **DONE — 2026-01-01**') + BUGS_MARK + SECTIONS.replace('Times never update', 'Alpha');
+    expect(chooseItems(md, ['Alpha']).items).toMatchObject([{ title: 'Alpha', file: 'BUGS.md' }]);
+  });
+});
+
+describe('what one item does to the next', () => {
+  it('skips an item an earlier session built or reworded, and one named twice', () => {
+    let r = sprint('both');
+    expect(r.said).toMatch(/Skipped "Beta": it was built with an earlier item/);
+    expect(calls()).toHaveLength(1);
+    git('switch', '-q', 'main');
+    r = sprint('reword');
+    expect(r.ok).toBe(true);
+    expect(r.said).toMatch(/Skipped "Beta": it is no longer in BACKLOG\.md under that title/);
+    git('switch', '-q', 'main');
+    sprint('build', { titles: ['Alpha', 'alpha'] });
+    expect(calls()).toHaveLength(1);
+  }, 20000);
+
+  const hookThat = (script) => {
+    const p = join(root, '.git', 'hooks', 'commit-msg');
+    mkdirSync(join(root, '.git', 'hooks'), { recursive: true });
+    writeFileSync(p, `#!/bin/sh\n${script}\n`);
+    chmodSync(p, 0o755);
+  };
+  it('a commit hook that refuses the Stopped: commit costs the next item nothing', () => {
+    hookThat('! grep -q "^Sprint: stop" "$1"');
+    const r = sprint('nodone,build', { retries: 0 });
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*BUILT {3}Beta/);
+    expect(backlog()).toMatch(/^Stopped: /m);
+    expect(git('log', '--format=%s').stdout).toMatch(/^Sprint: stop "Alpha"$/m); // its own commit, not swept into Beta's
+    expect(git('status', '--porcelain').stdout).toBe('');
+  });
+
+  it('refuses when git does not track the records: an attempt could not be undone', () => {
+    git('rm', '-q', '-r', '--cached', '.planning');
+    writeFileSync(join(root, '.gitignore'), '.env\n.planning/\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'ignore records');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/\.planning\/BACKLOG\.md is not in git/);
+    expect(calls()).toEqual([]);
+  });
+
+  it('takes a title as the heading has it, and an item reopened after a stop', () => {
+    const md = BACKLOG.replace('### Alpha', '### #12 — Rename `user_id` column · **hygiene**');
+    expect(chooseItems(md, ['Rename `user_id` column', '#12 — Rename `user_id` column · **hygiene**']).skipped).toEqual([]);
+    const stopped = addLineToItem(BACKLOG, 'Alpha', 'Stopped: 2026-01-01. Half done.');
+    expect(chooseItems(addLineToItem(stopped, 'Alpha', 'Reopened: 2026-01-02. The rest.'), []).items.map((e) => e.title)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('keeps the line endings of a file with CRLF', () => {
+    expect(addLineToItem(BACKLOG.replaceAll('\n', '\r\n'), 'Alpha', 'Stopped: here.')).not.toMatch(/[^\r]\n/);
+  });
 });
 
 describe('/sig:sprint (the sizing session)', () => {

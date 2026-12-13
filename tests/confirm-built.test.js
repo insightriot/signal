@@ -94,7 +94,11 @@ beforeEach(() => {
   git('push', '-q', '-u', 'origin', 'main');
   git('remote', 'set-head', 'origin', 'main');
 });
-afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(async () => {
+  // Every test here is synchronous: let the worker answer vitest between them, or a slow run times out.
+  await new Promise((r) => setImmediate(r));
+  rmSync(tmp, { recursive: true, force: true });
+});
 
 describe('the built state', () => {
   const md = BACKLOG.replace('Users want CSV.\n', `Users want CSV.\n${BUILT}`);
@@ -358,5 +362,102 @@ describe('the CLI', () => {
     expect(cli()).toMatch(/no item in .planning\/BACKLOG.md or BUGS.md is built and waiting/);
     buildOnBranch();
     expect(cli()).toMatch(/1 item is built and waiting/);
+  });
+});
+
+// An item left at `Stopped:` whose branch was merged later: nothing else would ever point it out.
+describe('an item that ends in Stopped: although its work is on main', () => {
+  const STOP = 'Stopped: 2026-12-01. Done: the export, committed, not pushed. Not done: the push, which waits for the person.';
+  const CSV = 'Export reports as CSV files';
+  const SIZED = 'Users want CSV.\n\nPicked: As asked\nFiles: `csv.js`\nChecks:\n- `tests/csv.test.js`\n';
+  const told = () => crossOff(dir, {}).stopped.map((s) => s.label);
+  /** On a branch: the pick, then the code, then the stop in a commit of its own, as /sig:build does. */
+  const stopOnBranch = ({ code = 'csv.js', stop = STOP, sized = SIZED } = {}) => {
+    git('switch', '-q', '-c', 'feature');
+    write(backlog().replace('Users want CSV.\n', sized));
+    commitAll('Pick a size');
+    if (code) {
+      writeFileSync(join(dir, code), 'x\n');
+      commitAll('Code');
+    }
+    write(backlog().replace(sized, `${sized}\n${stop}\n`));
+    commitAll('Stopped');
+  };
+
+  for (const how of ['merge', 'squash', 'rebase'])
+    it(`tells about it after a ${how}, and changes nothing`, () => {
+      stopOnBranch();
+      expect(told()).toEqual([]); // still only on the branch
+      mergeOnRemote(how);
+      const before = backlog();
+      const head = git('rev-parse', 'HEAD');
+      const r = crossOff(dir, {});
+      expect(r).toMatchObject({ crossed: [], waiting: [], problem: null, stopped: [{ label: CSV, line: STOP }] });
+      expect(report(r)).toMatch(/1 open item ends in a `Stopped:` line, and work on it seems to have reached origin\/main:\n- Export reports as CSV files \(BACKLOG\.md line 5\): Stopped: 2026-12-01/);
+      expect(report(r)).toMatch(/Nothing was changed\. Tell the person[\s\S]*add a `Built:` line[\s\S]*add a dated `Reopened:` line/);
+      expect(backlog()).toBe(before);
+      expect(git('rev-parse', 'HEAD')).toBe(head);
+    });
+
+  it('tells about it when /sig:build starts on another item', () => {
+    stopOnBranch();
+    mergeOnRemote('merge');
+    const r = spawnSync(process.execPath, [START, 'Print a report header line'], { cwd: dir, encoding: 'utf8', env: { ...process.env, SIGNAL_SPRINT: '', CLAUDE_CODE_SESSION_ID: '' } });
+    expect(r.stdout).toMatch(/1 open item ends in a `Stopped:` line/);
+  });
+
+  it('tells about a bug in BUGS.md, and about an item with no Files: list when its merge brought code', () => {
+    writeFileSync(join(dir, '.planning', 'BUGS.md'), '# Bugs\n\n## Totals are wrong by one\n\n**Status:** confirmed\n\nOff by one.\n');
+    commitAll('A bug');
+    git('switch', '-q', '-c', 'feature');
+    writeFileSync(join(dir, 'totals.js'), 'x\n');
+    const p = join(dir, '.planning', 'BUGS.md');
+    writeFileSync(p, readFileSync(p, 'utf8') + `\n${STOP}\n`);
+    commitAll('Stopped');
+    mergeOnRemote('merge');
+    expect(told()).toEqual(['Totals are wrong by one (BUGS.md)']);
+  });
+
+  it('says nothing when no work came with the line', () => {
+    stopOnBranch({ code: null });
+    mergeOnRemote('merge');
+    expect(told()).toEqual([]);
+  });
+
+  it('says nothing when the code merged with it is not in the item\'s Files: list', () => {
+    stopOnBranch({ code: 'header.js' });
+    mergeOnRemote('merge');
+    expect(told()).toEqual([]);
+  });
+
+  it('after a rebase, is not misled by another item picked at the same size later', () => {
+    stopOnBranch();
+    write(backlog().replace('A header on every report.\n', 'A header on every report.\n\nPicked: As asked\n'));
+    git('add', '-A');
+    git('commit', '-q', '--amend', '--no-edit'); // the other pick comes after the code, with the stop
+    mergeOnRemote('rebase');
+    expect(told()).toEqual([CSV]);
+  });
+
+  it('says nothing for a rebase that brought only the records', () => {
+    stopOnBranch({ code: null });
+    mergeOnRemote('rebase');
+    expect(told()).toEqual([]);
+  });
+
+  it('says nothing about an item a sprint stopped: it kept none of the work', () => {
+    stopOnBranch({ stop: 'Stopped: 2026-12-01, by the sprint after 3 attempts. Nothing from them was kept. The last one failed because the tests fail' });
+    mergeOnRemote('merge');
+    expect(told()).toEqual([]);
+  });
+
+  it('stops saying it once the item has a later Built:, Reopened: or Stopped: line', () => {
+    stopOnBranch();
+    mergeOnRemote('merge');
+    const at = backlog();
+    for (const line of ['Built: the export.', 'Reopened: 2026-12-02. The header is left.', 'Stopped: 2026-12-03. The header is half done.']) {
+      write(at.replace(STOP, `${STOP}\n${line}`));
+      expect(told(), line).toEqual([]);
+    }
   });
 });

@@ -21,6 +21,9 @@
 // branches that cross off the same item write the same line and merge cleanly. Only those two files
 // are written and committed; one with uncommitted edits is left as it is and the report says why.
 //
+// It also tells, and only tells, about an open item whose last line is `Stopped:` although its work
+// has since reached the main branch (`stoppedOnMain`): nothing else would ever point it out.
+//
 // `start-build.js` runs this before every `/sig:build`; `sprint.js` runs it once before a sprint.
 // It never pushes. Run it alone to see what is built and waiting:
 //
@@ -28,12 +31,12 @@
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { findRecordsRoot } from '../../hooks/records-root.js';
 import { gitEnv } from './git-env.js';
-import { parseEntries } from './open-items.js';
+import { outsideFiles, parseEntries, shapeOf } from './open-items.js';
 
 const FETCH_SECONDS = 30;
 const norm = (s) => String(s).toLowerCase().replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim();
@@ -125,9 +128,60 @@ function arrivedOn(root, ref, file, line) {
   return r.ok && /^\d{4}-\d{2}-\d{2}$/.test(r.out) ? r.out : null;
 }
 
+/** What a sprint writes when it stops an item: it kept none of the work, so none of it can be on main. */
+const NOTHING_KEPT_RE = /\bNothing from them was kept\b/;
+
+/**
+ * Whether work on `entry` came to `ref` with its `Stopped:` line. The commit that brought the line to
+ * the main line of history (a merge, or a squash) is read first: it counts when it changed a file the
+ * item's `Files:` list covers, or, for an item with no list, any file outside `.planning/`. A rebase
+ * merge has no such commit, since the line's own commit may hold only the records; there, the commits
+ * from the item's `Picked:` line (or its `Files:` line) up to the `Stopped:` one are read the same way.
+ * Told wrongly after such a rebase when someone else's commit in that range changed a listed file.
+ * Not seen: a `Stopped:` line reworded on main later, and rebased work on an item with no `Files:` list.
+ */
+function workCameWith(root, ref, rel, entry) {
+  const paths = (r) => (r.ok ? r.out.split('\n').filter(Boolean) : []);
+  const code = ['--', ':/', ':(exclude).planning'];
+  const { files } = shapeOf(entry.body);
+  const covered = (changed) => (files.length ? outsideFiles(files, changed).length < changed.length : changed.length > 0);
+  const carrier = git(root, ['log', '-1', '--first-parent', '-m', '--format=%H', `-S${entry.stoppedLine}`, ref, '--', rel]).out;
+  if (!carrier) return false;
+  const brought = paths(git(root, ['show', '--first-parent', '-m', '--format=', '--name-only', carrier, ...code]));
+  if (covered(brought)) return true;
+  if (!files.length || git(root, ['rev-parse', '--verify', '-q', `${carrier}^2`]).ok) return false;
+  const lines = entry.body.split('\n');
+  const start = lines.findLast((l) => /^\s*(?:[-*]\s+)?\**Picked\b/i.test(l)) ?? lines.findLast((l) => /^\s*(?:[-*]\s+)?\**Files\b/i.test(l));
+  const from = start && addedIn(root, carrier, rel, entry, start.trim());
+  return Boolean(from) && covered(paths(git(root, ['log', '--format=', '--name-only', `${from}..${carrier}`, ...code])));
+}
+
+/** The commit that added `line` to this entry: many items say `Picked: As asked`, so it is read in the entry's own text. */
+function addedIn(root, carrier, rel, entry, line) {
+  let from = null;
+  for (const sha of git(root, ['log', '-100', '--format=%H', carrier, '--', rel]).out.split('\n').filter(Boolean)) {
+    const then = read(git(root, ['show', `${sha}:./${rel}`]).out, basename(rel)).find((e) => e.item && norm(e.title) === norm(entry.title));
+    if (!then?.body.split('\n').some((l) => l.trim() === line)) break;
+    from = sha;
+  }
+  return from;
+}
+
+/**
+ * The open entries of `local` whose last line is `Stopped:` although their work is on main: the entry
+ * with the same title there ends in that same line, and work came with it (`workCameWith`).
+ */
+function stoppedOnMain(root, ref, rel, local, onMain) {
+  return local.filter(
+    (e) => isStopped(e) && onMain.some((m) => isStopped(m) && norm(m.title) === norm(e.title) && m.stoppedLine === e.stoppedLine) && workCameWith(root, ref, rel, e),
+  );
+}
+const isStopped = (e) => Boolean(e.item && !e.done && !e.built && e.stoppedLine && !NOTHING_KEPT_RE.test(e.stoppedLine));
+
 /**
  * Cross off what is on main, in BACKLOG.md and BUGS.md. Returns what it did, for the report:
- * `{ crossed: string[], waiting: string[], checked: string|null, problem: string|null, committed: boolean }`.
+ * `{ crossed: string[], waiting: string[], stopped: {label: string, at: string, line: string}[],
+ * checked: string|null, problem: string|null, committed: boolean }`. `stopped` is only told, never changed.
  * Each file is settled on its own: uncommitted edits to one leave only that one as it was.
  */
 export function crossOff(root, { fetch = true, commit = true, today = new Date().toISOString().slice(0, 10) } = {}) {
@@ -140,13 +194,15 @@ export function crossOff(root, { fetch = true, commit = true, today = new Date()
     } catch {
       continue;
     }
-    const built = read(md, name).filter((e) => e.built);
-    if (built.length) files.push({ name, rel: join('.planning', name), path, md, built });
+    const entries = read(md, name);
+    const built = entries.filter((e) => e.built);
+    if (built.length || entries.some(isStopped)) files.push({ name, rel: join('.planning', name), path, md, entries, built });
   }
-  const result = { crossed: [], waiting: files.flatMap((f) => f.built.map((e) => label(e, f.name))), checked: null, problem: null, committed: false };
+  const result = { crossed: [], waiting: files.flatMap((f) => f.built.map((e) => label(e, f.name))), stopped: [], checked: null, problem: null, committed: false };
+  const anyBuilt = files.some((f) => f.built.length);
   if (!files.length) return result;
   const main = mainRef(root);
-  if (!main.ref) return { ...result, problem: `nothing was crossed off: ${main.why}` };
+  if (!main.ref) return anyBuilt ? { ...result, problem: `nothing was crossed off: ${main.why}` } : result;
   result.checked = main.label;
   const problems = [];
   if (fetch && main.remote) {
@@ -158,10 +214,14 @@ export function crossOff(root, { fetch = true, commit = true, today = new Date()
   for (const f of files) {
     const shown = git(root, ['show', `${main.ref}:./${f.rel}`]);
     if (!shown.ok) {
+      if (!f.built.length) continue;
       waiting.push(...f.built.map((e) => label(e, f.name)));
       problems.push(`nothing in ${f.name} was crossed off: ${main.label} has no ${f.rel}${main.unfetched ? ' (it was never fetched)' : ''}`);
       continue;
     }
+    result.stopped.push(
+      ...stoppedOnMain(root, main.ref, f.rel, f.entries, read(shown.out, f.name)).map((e) => ({ label: label(e, f.name), at: `${f.name} line ${e.line}`, line: e.stoppedLine })),
+    );
     const { ready, waiting: still, differs } = confirmable(f.md, shown.out, { bugs: f.name === 'BUGS.md' });
     waiting.push(...still.map((e) => label(e, f.name)));
     problems.push(...differs.map((e) => `"${e.title}" is on ${main.label} with a different \`Built:\` line, so it waits; make the line here match the one there to cross it off`));
@@ -217,7 +277,7 @@ export function crossOff(root, { fetch = true, commit = true, today = new Date()
       problems.push(`${all.length} item${all.length === 1 ? ' is' : 's are'} on ${main.label} and not crossed off: the commit failed (${c.err.split('\n')[0] || 'no reason given'})`);
     }
   }
-  result.problem = problems.join('; ') || null;
+  result.problem = anyBuilt || result.stopped.length ? problems.join('; ') || null : null;
   return result;
 }
 
@@ -230,6 +290,15 @@ export function report(r) {
       `Signal: ${r.waiting.length} item${r.waiting.length === 1 ? ' is' : 's are'} built and waiting for the work to reach ${r.checked ?? 'the main branch'}; each is crossed off then:\n` +
         r.waiting.map((t) => `- ${t}\n`).join(''),
     );
+  if (r.stopped?.length) {
+    const one = r.stopped.length === 1;
+    out.push(
+      `Signal: ${r.stopped.length} open item${one ? ' ends' : 's end'} in a \`Stopped:\` line, and work on ${one ? 'it' : 'them'} seems to have reached ${r.checked}:\n` +
+        r.stopped.map((s) => `- ${s.label} (${s.at}): ${s.line.length > 200 ? s.line.slice(0, 199).trimEnd() + '…' : s.line}\n`).join('') +
+        `Nothing was changed. Tell the person and ask whether ${one ? 'it is' : 'each is'} finished. If it is, add a \`Built:\` line under it saying what was built; ` +
+        'it is crossed off once that line is on the main branch. If it is not, add a dated `Reopened:` line saying what is left, and Signal stops pointing it out.\n',
+    );
+  }
   if (r.problem) out.push(`Signal: ${r.problem}.\n`);
   return out.join('');
 }

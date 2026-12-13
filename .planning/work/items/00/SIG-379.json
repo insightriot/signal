@@ -14,6 +14,13 @@
       "type": "triaged",
       "at": "2026-10-31T19:02:08.471Z",
       "by": "claude"
+    },
+    {
+      "type": "closed",
+      "at": "2026-12-13T16:13:35.436Z",
+      "by": "claude",
+      "reason": "stale",
+      "proof": "Checked 2026-12-13: releases v0.1.54 to v0.1.61 are out (gh release list), so work since 0.1.53 has reached users."
     }
   ]
 }

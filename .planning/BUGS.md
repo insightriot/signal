@@ -89,5 +89,7 @@
 | SIG-376 | `confirmed` | P3 | **After a refused REVIEW recordPass, the next command reads as /sig:ship** |
 | SIG-377 | `confirmed` | P3 | **stringifyFrontmatter writes the text "undefined" into STATE.md when body is missing** |
 | SIG-378 | `confirmed` | P3 | **Migrated items land at T while flagged as needing triage, and triageItem refuses T** |
+| SIG-386 | `confirmed` | P2 | **keep-executing.js sends a /sig:build session into the old plan when the project is mid-EXECUTE** |
+| SIG-387 | `confirmed` | P3 | **A BUGS.md of ## bugs with no Status lines stops being read as bugs once a ### entry is added** |
 
-*0 needs-triage · 86 confirmed · 0 closing · 143 closed (229 total) · closes more than 30 days before the newest event are in `work/history/`*
+*0 needs-triage · 88 confirmed · 0 closing · 143 closed (231 total) · closes more than 30 days before the newest event are in `work/history/`*

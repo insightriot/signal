@@ -1,6 +1,6 @@
 ---
 name: sig:sprint
-description: "Size several backlog items with the person in one sitting, then hand them a command that builds them one after another, unattended, each in a fresh session that ends in passing tests and a Built: line."
+description: "Size several backlog items or bugs with the person in one sitting, then hand them a command that builds them one after another, unattended, each in a fresh session that ends in passing tests and a Built: line."
 args: "[item titles, or nothing to choose from the backlog]"
 ---
 
@@ -8,12 +8,12 @@ args: "[item titles, or nothing to choose from the backlog]"
 
 Items: **$ARGUMENTS**
 
-This session only sizes. It builds nothing.
+This session only sizes; it builds nothing.
 
 ## 1. Choose the items
 
-If none are named above, list the open `### ` items in `.planning/BACKLOG.md` that have no `Picked:`
-or `Built:` line, in file order, and ask the person which ones go in this sprint. Stop for the answer.
+If none are named, list the open items in `.planning/BACKLOG.md` and bugs in `.planning/BUGS.md`
+with no `Picked:` or `Built:` line, in file order, ask the person which go in this sprint, and stop.
 
 ## 2. Size each one
 
@@ -25,7 +25,7 @@ CLAUDE_CODE_SESSION_ID= node "${CLAUDE_PLUGIN_ROOT}/hooks/start-build.js" "<full
 ```
 
 Do what it prints for sizing: decide each open problem it shows, and write the sizes into the item.
-Do not edit code. When every item has its sizes, commit, then ask the person to pick a size for each,
+Edit no code. When every item has its sizes, commit, then ask the person to pick a size for each,
 in one message, and stop. When they answer, add each `Picked:` line with that size's `Files:` and
 `Checks:` under it, as start-build.js describes, and commit.
 

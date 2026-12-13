@@ -102,15 +102,15 @@ Commit it, then in Claude Code:
 /sig:build export the report as CSV
 ```
 
-The agent shows you the open problems it found, proposes sizes, and waits for your pick. When it finishes, the item has a `Built:` line under it, and any limits are new open items in the same file. Once that work is merged into main, the next `/sig:build` crosses it off: `### ~~Export the report as CSV~~ · **DONE — <date>**`.
+The agent shows you the open problems it found, proposes sizes, and waits for your pick. When it finishes, the item has a `Built:` line under it, and any limits are new open items in the same file. Once that work is merged into main, the next `/sig:build` crosses it off: `### ~~Export the report as CSV~~ · **DONE — <date>**`. If a build stopped partway (a `Stopped:` line) and its branch was merged anyway, `/sig:build` points the item out so you can say whether it is finished; it never closes one itself.
 
 ## A sprint: several items, unattended
 
-`/sig:sprint` sizes several backlog items with you in one sitting and builds nothing. It ends by giving you one command to run in a terminal. That command builds the items one after another, each in a fresh Claude Code session running `/sig:build`, on a new `sprint/<date>` branch:
+`/sig:sprint` sizes several backlog items or bugs with you in one sitting and builds nothing. It ends by giving you one command to run in a terminal. That command builds the items one after another, each in a fresh Claude Code session running `/sig:build`, on a new `sprint/<date>` branch:
 
 - An item is kept only if it gets a new `Built:` line, everything is committed, and your tests pass when the script runs them itself. Signal's end-of-build check runs on each one too. Kept items stay open until the sprint branch is merged into main; the next `/sig:build` or sprint crosses them off.
 - An attempt that fails is thrown away and retried, twice. After that the item gets a `Stopped:` line saying why, and the sprint moves on.
-- It refuses to start with uncommitted changes or failing tests. The script never pushes or merges, tells each session not to, and fails an attempt whose session leaves the sprint branch. Running the command again after an interruption carries on; if the unfinished item left work behind, it lists it and throws it away only when told `--discard-interrupted`.
+- It refuses to start with uncommitted changes (Signal's own `.planning/TEST-RUN.json` aside) or failing tests. The script never pushes or merges, tells each session not to, and fails an attempt whose session leaves the sprint branch. Running the command again after an interruption carries on; if the unfinished item left work behind, it lists it and throws it away only when told `--discard-interrupted`.
 - The sessions run in Claude Code's `auto` permission mode and spend money with nobody watching: `--budget-usd`, `--minutes` and `--max-items` cap that.
 
 At the end it prints each item as built or stopped, with its time, cost and commit.

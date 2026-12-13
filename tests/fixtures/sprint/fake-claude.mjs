@@ -24,19 +24,24 @@ const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
 const prompt = argv[argv.indexOf('-p') + 1] ?? '';
 const title = prompt.startsWith('/sig:build ') ? prompt.slice('/sig:build '.length) : null;
 const slug = (title ?? 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+// The item's file: a bug is in BUGS.md, under `### ` or (the classic shape) its own `## ` heading.
 const backlog = '.planning/BACKLOG.md';
+const bugs = '.planning/BUGS.md';
+const headings = [`### ${title}`, `## ${title}`];
+const inBugs = existsSync(bugs) && readFileSync(bugs, 'utf8').split('\n').some((l) => headings.includes(l));
+const records = inBugs ? bugs : backlog;
 
 // As /sig:build says: a `Built:` line under the item, the heading left open. `strike` also crosses
 // it off, as a session that does not follow the page would.
 function markBuilt(strike = false) {
-  const lines = readFileSync(backlog, 'utf8').split('\n');
-  const at = lines.indexOf(`### ${title}`);
+  const lines = readFileSync(records, 'utf8').split('\n');
+  const at = lines.findIndex((l) => headings.includes(l));
   if (strike) lines[at] = `### ~~${title}~~ · **DONE — ${new Date().toISOString().slice(0, 10)}**`;
   let end = lines.findIndex((l, i) => i > at && /^#{2,3} /.test(l));
   if (end < 0) end = lines.length;
-  while (end > at + 1 && lines[end - 1].trim() === '') end--;
+  while (end > at + 1 && /^(---)?$/.test(lines[end - 1].trim())) end--;
   lines.splice(end, 0, 'Built: it, because it was asked for.');
-  writeFileSync(backlog, lines.join('\n'));
+  writeFileSync(records, lines.join('\n'));
 }
 function build(strike = false) {
   mkdirSync('src', { recursive: true });
@@ -50,6 +55,33 @@ const commit = (msg) => {
 
 let message = 'Built it.';
 if (action === 'build') (build(), commit(`Build ${title}`));
+else if (action === 'testrun') {
+  // As a session in a project at EXECUTE: Signal's commit hook refuses the commit until the tests
+  // have run, and running them leaves .planning/TEST-RUN.json untracked (the hook says not to commit it).
+  build();
+  const plugin = join(import.meta.dirname, '..', '..', '..', 'plugin');
+  const hook = () =>
+    spawnSync(process.execPath, [join(plugin, 'hooks', 'check-commit-test-run.js')], {
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: process.cwd() }),
+      encoding: 'utf8',
+    }).status;
+  const before = hook();
+  spawnSync(process.execPath, [join(plugin, 'tools', 'lib', 'test-run.js'), '--command', 'true']);
+  const after = hook();
+  git('add', '--', 'src', records);
+  git('commit', '-q', '-m', `Build ${title}`);
+  appendFileSync(join(dir, 'hook.jsonl'), JSON.stringify({ before, after }) + '\n');
+}
+else if (action === 'both') {
+  // Builds its item and Beta with it, as the before-build text allows.
+  build();
+  writeFileSync(backlog, readFileSync(backlog, 'utf8').replace('### Beta\n', '### Beta\nBuilt: with Alpha.\n'));
+  commit(`Build ${title} and Beta`);
+} else if (action === 'reword') {
+  build();
+  writeFileSync(backlog, readFileSync(backlog, 'utf8').replace('### Beta\n', '### Beta, reworded\n'));
+  commit(`Build ${title}`);
+}
 else if (action === 'strike') (build(true), commit(`Build ${title}`));
 else if (action === 'broken') (build(), writeFileSync('broken', 'x\n'), commit(`Build ${title} (broken)`), (message = 'Built it. It touches `broken` too.'));
 else if (action === 'dirty') {

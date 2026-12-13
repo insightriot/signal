@@ -6,6 +6,36 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [Unreleased]
+
+### What you can now do
+
+**`/sig:sprint` builds bugs too.** It sizes open bugs from `.planning/BUGS.md` beside backlog items, and
+its run command builds them the same way, in both shapes that file comes in. With no titles named it
+builds the sized backlog items first, then the sized bugs. Two items with the same title are refused,
+with the line of each: reword one.
+
+**`/sig:build` points out an item left at `Stopped:` whose work was merged later.** Nothing showed
+those before, so they stayed open for good. It tells you and asks; it never closes one. Add a `Built:`
+line if it is finished, or a dated `Reopened:` line saying what is left, and it stops. A sprint says so
+too, before its first item. It is told only when the line is on your main branch and a file in the
+item's `Files:` list came with it (any file outside `.planning/` when the item has no list). It is missed when
+the `Stopped:` line was reworded on main afterwards, or when a branch was rebase-merged and the item
+has no `Files:` list.
+
+### Fixed
+
+- `/sig:sprint` refused to start, and would have thrown away a good attempt, because of Signal's own
+  `.planning/TEST-RUN.json`. A project in the middle of `/sig:execute` always has that file. It no longer
+  counts as an uncommitted change.
+- A sprint no longer runs an item that an earlier item's session already built, or crashes when one was
+  reworded. A commit hook that refuses its `Stopped:` commit no longer costs the next item its work. It
+  refuses to start when git does not track the records file, since a failed attempt could not be undone.
+- A sprint takes a title exactly as the heading has it (backticks, underscores, a ` · ` tag), and picks up
+  an item again once it has a `Reopened:` line after `Stopped:`.
+- A sprint took an item's result from the first item with the same title in the file, which could be
+  an older, finished one.
+
 ## [0.1.61] — 2026-12-12 — /sig:build builds bugs
 
 ### What you can now do
