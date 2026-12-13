@@ -232,6 +232,16 @@ picked through `/sig:build` on 2026-11-18; no item has closed with a `Built:` li
      also runs the end-of-build check itself, carries on after an interruption, and prints time and
      cost per item. Not built: opening the pull request, and sprints as GitHub milestones.
    - `/sig:add` captures straight into the backlog.
+   - `/sig:checkpoint` back, revamped, with `/sig:resume` as its other half (Brett, 2026-12-13:
+     rebuild it, not a new command). Archiving it on 2026-10-30 left any session outside the six phases
+     with no way to save its place. Start from `archive/commands/checkpoint.md`, whose `--context` mode
+     was this job. *Keep:* the name, the decisions and open questions, the secret check. *Change:* it works with no
+     `PROFILE.md` or `STATE.md`; a script fills in the facts from git (branch, last commit, uncommitted
+     files, pushed or not); the agent fills in fixed fields (decided, approved and not approved, done,
+     untested, next step) and a blank one is refused; the next session is shown it at the start, told if
+     the branch has moved or merged since, and it is cleared once picked up. *To test first:* whether a
+     hook can save the facts before Claude Code summarizes a long session. Comes after the sprint fixes
+     picked in `BACKLOG-REVIEW-2026-12-13.md`.
    - A codebase page generated from the code (the `/sig:init` scanners), not written freehand.
    - One "where we are" page in place of `/sig:status` and `/sig:resume`.
    - Backlog ranking (piece 8).
