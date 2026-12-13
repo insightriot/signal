@@ -1155,8 +1155,8 @@ Split from `SIG-344` at M6.E18 SHIP (`D-M6E18-2`): the parts M6.E18 did not take
 
 Split from `SIG-342` at M6.E18 SHIP (`D-M6E18-2`): M6.E18 took the symlinked-report refusal (P4-S1) and staging. Left: P5-R6-S1 `markRunEnded` without `keep` writes a second `## Run ended` line if called twice; P5-R5-S1 the `keep` hint shows in Epic projects; P5-R5-S2 the hint cannot tell a missing boundary from a duplicated heading; P5-R5-S3/S4 `markRunEnded` returns `written` on one path only, stale JSDoc; nits: CRLF reports get `\n` lines, `keep` not validated, RUN_ENDED_RE matches any "## Run ended…" heading. See `SIG-342.md`.
 
-### Cut a release: nothing since 0.1.53 has reached a user · SIG-379
+### Cut a release: nothing since 0.1.53 has reached a user · SIG-379 · closed (stale)
 
-**Status:** triaged (T)
+**Status:** closed 2026-12-13 (stale)
 
 plugin.json has said 0.1.53 since 2026-10-23, so the course correction (49 plugin commits: five rewritten phase commands, SIG-373, STATE committed with each phase instead of a second commit) is on main but no installed copy has it. A real project was still making a separate "STATE marked fresh" commit at every phase close, which main no longer needs. Plan: cut 0.1.54 with tools/cut-release.js after the ship rewrite, so the release carries the whole set; the CHANGELOG says what was removed (checkpoint, doctor, update, permissions). Checked: the state file format did not change (new fields optional), and work-records.js, work-record.js and unit-records.js are byte-identical to 0.1.53.

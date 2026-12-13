@@ -22,6 +22,8 @@ const DONE_HEADING_RE = /^~~|\bDONE\b|\*\*(?:fixed|closed|resolved)\b/i;
 export const BUILT_LINE_RE = /^\s*\**Built:/im;
 /** A `Reopened:` line: the item needs more work, so the `Built:` lines above it no longer count. */
 const REOPENED_LINE_RE = /^\s*\**Reopened:/i;
+/** A `Stopped:` line: work on the item ended before it was done. */
+export const STOPPED_LINE_RE = /^\s*\**Stopped:/im;
 /** A path-like token in backticks: has a slash or a file extension. */
 const FILE_TOKEN_RE = /`([^`\s]*(?:\/[^`\s]*|\.[a-z]{1,5}))`/gi;
 
@@ -51,8 +53,9 @@ export function flatBugs(md) {
  * its subheadings, outside code fences and after any `Reopened:` line. Its work is done and waits
  * to reach the main branch: it is not offered for building, and its limits count as a done entry's.
  * `builtLines` are those lines, trimmed; `allBuiltLines` also counts the ones before a `Reopened:`
- * line. `status` is a bug's first `**Status:**` line, with its line number.
- * @returns {{level:number, heading:string, title:string, item:boolean, done:boolean, built:boolean, builtLines:string[], allBuiltLines:string[], section:string|null, body:string, line:number, status:{text:string, line:number}|null}[]}
+ * line. `stoppedLine` is the item's last `Built:`, `Reopened:` or `Stopped:` line when that is a
+ * `Stopped:` one, trimmed, else null. `status` is a bug's first `**Status:**` line, with its line number.
+ * @returns {{level:number, heading:string, title:string, item:boolean, done:boolean, built:boolean, builtLines:string[], allBuiltLines:string[], stoppedLine:string|null, section:string|null, body:string, line:number, status:{text:string, line:number}|null}[]}
  */
 export function parseEntries(md, { bugs = false } = {}) {
   const lines = String(md ?? '').split(/\r?\n/);
@@ -66,7 +69,7 @@ export function parseEntries(md, { bugs = false } = {}) {
     if (!m) {
       if (cur) {
         cur.lines.push(text);
-        if (!fence && (BUILT_LINE_RE.test(text) || REOPENED_LINE_RE.test(text))) cur.marks.push(text.trim());
+        if (!fence && (BUILT_LINE_RE.test(text) || REOPENED_LINE_RE.test(text) || STOPPED_LINE_RE.test(text))) cur.marks.push(text.trim());
         if (!fence && !cur.status && STATUS_LINE_RE.test(text)) cur.status = { text: text.match(STATUS_LINE_RE)[1].trim(), line: i + 1 };
       }
       return;
@@ -100,11 +103,12 @@ export function parseEntries(md, { bugs = false } = {}) {
     const allBuiltLines = (all ?? []).filter((x) => BUILT_LINE_RE.test(x));
     const after = (all ?? []).slice((all ?? []).findLastIndex((x) => REOPENED_LINE_RE.test(x)) + 1);
     const builtLines = after.filter((x) => BUILT_LINE_RE.test(x));
+    const last = (all ?? []).at(-1) ?? '';
     const isBug = bugItem(entry);
     const done = e.done || Boolean(bugs && !sub && e.status && STATUS_DONE_RE.test(e.status.text));
     // A flat bug has no section: the other bugs are not its neighbours by place in the file.
     // A Status line means something only in BUGS.md: a backlog item is crossed off by its heading.
-    return { ...e, status: bugs ? e.status : null, section: isBug ? null : e.section, item: isBug || (e.level >= 3 && !underBug), done, built: !sub && !done && builtLines.length > 0, builtLines, allBuiltLines, body };
+    return { ...e, status: bugs ? e.status : null, section: isBug ? null : e.section, item: isBug || (e.level >= 3 && !underBug), done, built: !sub && !done && builtLines.length > 0, builtLines, allBuiltLines, stoppedLine: STOPPED_LINE_RE.test(last) ? last : null, body };
   });
 }
 

@@ -1,6 +1,6 @@
 ---
 name: sig:sprint
-description: "Size several backlog items with the person in one sitting, then hand them a command that builds them one after another, unattended, each in a fresh session that ends in passing tests and a Built: line."
+description: "Size several backlog items or bugs with the person in one sitting, then hand them a command that builds them one after another, unattended, each in a fresh session that ends in passing tests and a Built: line."
 args: "[item titles, or nothing to choose from the backlog]"
 ---
 
@@ -8,12 +8,12 @@ args: "[item titles, or nothing to choose from the backlog]"
 
 Items: **$ARGUMENTS**
 
-This session only sizes. It builds nothing.
+This session only sizes; it builds nothing.
 
 ## 1. Choose the items
 
-If none are named above, list the open `### ` items in `.planning/BACKLOG.md` that have no `Picked:`
-or `Built:` line, in file order, and ask the person which ones go in this sprint. Stop for the answer.
+If none are named, list the open items in `.planning/BACKLOG.md` and bugs in `.planning/BUGS.md`
+with no `Picked:` or `Built:` line, in file order, ask the person which go in this sprint, and stop.
 
 ## 2. Size each one
 

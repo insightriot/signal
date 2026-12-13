@@ -1,0 +1,29 @@
+{
+  "id": "SIG-386",
+  "type": "BUG",
+  "title": "keep-executing.js sends a /sig:build session into the old plan when the project is mid-EXECUTE",
+  "priority": "P2",
+  "source": "sprint fixes, 2026-12-13",
+  "events": [
+    {
+      "type": "created",
+      "at": "2026-12-13T16:13:35.669Z",
+      "by": "claude"
+    },
+    {
+      "type": "triaged",
+      "at": "2026-12-13T16:13:35.723Z",
+      "by": "claude",
+      "changes": {
+        "type": {
+          "from": "NEW",
+          "to": "BUG"
+        },
+        "priority": {
+          "from": null,
+          "to": "P2"
+        }
+      }
+    }
+  ]
+}
