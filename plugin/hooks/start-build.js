@@ -41,7 +41,8 @@ if (target) {
     (finished.crossed
       ? `Signal: "${finished.title}" is done: it is ${finished.status && finished.file === 'BUGS.md' ? 'marked fixed or closed' : 'crossed off'} (${finished.file} line ${finished.line}). `
       : `Signal: "${finished.title}" is already built (it has a \`Built:\` line, ${finished.file} line ${finished.line}) and is crossed off once that work is on the main branch. `) +
-      'Do not build it again. If it needs more work, file that as a new item and build that, or add a dated `Reopened:` line under it saying why.\n',
+      'Do not build it again. If it needs more work, file that as a new item and build that, or add a dated `Reopened:` line under it saying why' +
+      (finished.crossed && finished.status && finished.file === 'BUGS.md' ? ', and set its `**Status:**` line back to open (such as `confirmed`).\n' : '.\n'),
   );
 } else if (candidates.length) {
   process.stdout.write(

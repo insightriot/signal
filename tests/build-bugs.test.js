@@ -368,6 +368,7 @@ describe('/sig:build on a bug', () => {
 
   it('says a fixed bug is done, and a built one is built, rather than asking to file it', () => {
     expect(start('Snapshot load uses strict validation')).toMatch(/is done: it is marked fixed or closed \(BUGS\.md line \d+\)/);
+    expect(start('Snapshot load uses strict validation')).toMatch(/add a dated `Reopened:` line under it saying why, and set its `\*\*Status:\*\*` line back to open/);
     fixOnBranch();
     expect(start(BUG)).toMatch(/is already built \(it has a `Built:` line, BUGS\.md line \d+\)/);
   });
