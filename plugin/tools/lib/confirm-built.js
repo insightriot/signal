@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Cross off backlog items whose work is on the project's main branch. `/sig:build` writes a `Built:`
-// line under an item and leaves its heading open; the item is struck only here, once that same line
-// is in `.planning/BACKLOG.md` on the main branch, so built work that was never merged stays open.
+// Cross off backlog items and bugs whose work is on the project's main branch. `/sig:build` writes a
+// `Built:` line under an item and leaves it open; the item is crossed off only here, once that same
+// line is in the same file (`.planning/BACKLOG.md` or `.planning/BUGS.md`) on the main branch, so
+// built work that was never merged stays open. A bug in the classic shape (its own `## ` heading and a
+// `**Status:**` line) is marked fixed in that line instead of struck.
 // Checking the records file on main, not commit ancestry, holds for merge commits, squash merges
 // and rebase merges alike.
 //
@@ -16,8 +18,8 @@
 //
 // The struck heading carries the date of the commit that added the `Built:` line, as main's history
 // has it (git log -S; for a merge commit, the branch commit's date), so two
-// branches that cross off the same item write the same line and merge cleanly. Only BACKLOG.md is
-// written and committed; if it has uncommitted edits, nothing is written and the report says why.
+// branches that cross off the same item write the same line and merge cleanly. Only those two files
+// are written and committed; one with uncommitted edits is left as it is and the report says why.
 //
 // `start-build.js` runs this before every `/sig:build`; `sprint.js` runs it once before a sprint.
 // It never pushes. Run it alone to see what is built and waiting:
@@ -33,7 +35,6 @@ import { findRecordsRoot } from '../../hooks/records-root.js';
 import { gitEnv } from './git-env.js';
 import { parseEntries } from './open-items.js';
 
-const FILE = join('.planning', 'BACKLOG.md');
 const FETCH_SECONDS = 30;
 const norm = (s) => String(s).toLowerCase().replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -63,18 +64,25 @@ export function mainRef(root) {
   return { ref: null, why: 'this project has no remote and no main or master branch' };
 }
 
+/** The records files crossed off, and how each is read: BUGS.md as bugs (a classic `## ` bug is an item). */
+const FILES = ['BACKLOG.md', 'BUGS.md'];
+const read = (md, name) => parseEntries(md, { bugs: name === 'BUGS.md' });
+/** How a crossed-off item is named in the report: a bug says so. */
+const label = (e, name) => (name === 'BUGS.md' ? `${e.title} (BUGS.md)` : e.title);
+
 /**
  * The open built entries of `localMd` whose `Built:` lines are all on main (`mainMd`), and the rest
- * still waiting. Entries are compared by title; a struck or open entry on main counts alike.
+ * still waiting. Entries are compared by title, within the same file (`{ bugs }` for BUGS.md); a
+ * finished or open entry on main counts alike.
  * `differs`: waiting entries whose title is on main with `Built:` lines that are not these (one
  * reworded on main, say), which no later build will settle on its own.
  */
-export function confirmable(localMd, mainMd) {
-  const onMain = parseEntries(mainMd).filter((e) => e.level >= 3);
+export function confirmable(localMd, mainMd, { bugs = false } = {}) {
+  const onMain = parseEntries(mainMd, { bugs }).filter((e) => e.item);
   const ready = [];
   const waiting = [];
   const differs = [];
-  for (const e of parseEntries(localMd)) {
+  for (const e of parseEntries(localMd, { bugs })) {
     if (!e.built) continue;
     const there = onMain.filter((m) => norm(m.title) === norm(e.title)).flatMap((m) => m.allBuiltLines);
     if (e.builtLines.every((l) => there.includes(l))) ready.push(e);
@@ -86,94 +94,130 @@ export function confirmable(localMd, mainMd) {
   return { ready, waiting, differs };
 }
 
-/** `md` with each of `entries` struck: `### ~~<heading>~~ · **DONE — <date>**`, the date per entry. */
-export function strike(md, entries, dateOf) {
+/**
+ * `md` with each of `entries` crossed off, the date per entry. An entry with a `**Status:**` line (a
+ * bug in the classic shape) gets that line rewritten, `**Status:** fixed <date>: built, and on <ref>
+ * (was: <old status>)`, the way that shape marks a fixed bug; any other gets its heading struck,
+ * `### ~~<heading>~~ · **DONE — <date>**`. Null when a line is not where the entry says.
+ */
+export function strike(md, entries, dateOf, ref = 'the main branch') {
   const eol = md.includes('\r\n') ? '\r\n' : '\n';
   const lines = md.split(/\r?\n/);
   for (const e of entries) {
+    if (e.status) {
+      const i = e.status.line - 1;
+      const m = lines[i]?.match(/^(\s*\*\*Status:\*\*)\s*(.*?)\s*$/);
+      if (!m || m[2] !== e.status.text) return null;
+      lines[i] = `${m[1]} fixed ${dateOf(e)}: built, and on ${ref} (was: ${e.status.text})`;
+      continue;
+    }
     const i = e.line - 1;
-    const m = lines[i]?.match(/^(#{3,6})\s+(.*\S)\s*$/);
+    const m = lines[i]?.match(/^(#{2,6})\s+(.*\S)\s*$/);
     if (!m || m[2] !== e.heading) return null;
     lines[i] = `${m[1]} ~~${e.heading}~~ · **DONE — ${dateOf(e)}**`;
   }
   return lines.join(eol);
 }
 
-/** The date (YYYY-MM-DD) of the commit on `ref` that brought `line` to the backlog, or null. */
-function arrivedOn(root, ref, line) {
-  const r = git(root, ['log', '-1', '--format=%cs', `-S${line}`, ref, '--', FILE]);
+/** The date (YYYY-MM-DD) of the commit on `ref` that brought `line` to `file`, or null. */
+function arrivedOn(root, ref, file, line) {
+  const r = git(root, ['log', '-1', '--format=%cs', `-S${line}`, ref, '--', file]);
   return r.ok && /^\d{4}-\d{2}-\d{2}$/.test(r.out) ? r.out : null;
 }
 
 /**
- * Cross off what is on main. Returns what it did, for the report:
+ * Cross off what is on main, in BACKLOG.md and BUGS.md. Returns what it did, for the report:
  * `{ crossed: string[], waiting: string[], checked: string|null, problem: string|null, committed: boolean }`.
+ * Each file is settled on its own: uncommitted edits to one leave only that one as it was.
  */
 export function crossOff(root, { fetch = true, commit = true, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const path = join(root, FILE);
-  let md;
-  try {
-    md = readFileSync(path, 'utf8');
-  } catch {
-    return { crossed: [], waiting: [], checked: null, problem: null, committed: false };
+  const files = [];
+  for (const name of FILES) {
+    const path = join(root, '.planning', name);
+    let md;
+    try {
+      md = readFileSync(path, 'utf8');
+    } catch {
+      continue;
+    }
+    const built = read(md, name).filter((e) => e.built);
+    if (built.length) files.push({ name, rel: join('.planning', name), path, md, built });
   }
-  const built = parseEntries(md).filter((e) => e.level >= 3 && e.built);
-  const result = { crossed: [], waiting: built.map((e) => e.title), checked: null, problem: null, committed: false };
-  if (!built.length) return result;
+  const result = { crossed: [], waiting: files.flatMap((f) => f.built.map((e) => label(e, f.name))), checked: null, problem: null, committed: false };
+  if (!files.length) return result;
   const main = mainRef(root);
   if (!main.ref) return { ...result, problem: `nothing was crossed off: ${main.why}` };
   result.checked = main.label;
-  let stale = '';
+  const problems = [];
   if (fetch && main.remote) {
     const f = git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${main.remote}:refs/remotes/origin/${main.remote}`], { timeout: FETCH_SECONDS * 1000 });
-    if (!f.ok) stale = `could not fetch ${main.label} (${f.err.split('\n')[0] || 'no reason given'}), so the last fetched copy was used`;
+    if (!f.ok) problems.push(`could not fetch ${main.label} (${f.err.split('\n')[0] || 'no reason given'}), so the last fetched copy was used`);
   }
-  const shown = git(root, ['show', `${main.ref}:./${FILE}`]);
-  if (!shown.ok) return { ...result, problem: stale || `nothing was crossed off: ${main.label} has no ${FILE}${main.unfetched ? ' (it was never fetched)' : ''}` };
-  const { ready, waiting, differs } = confirmable(md, shown.out);
-  result.waiting = waiting.map((e) => e.title);
-  result.problem =
-    [
-      stale,
-      ...differs.map((e) => `"${e.title}" is on ${main.label} with a different \`Built:\` line, so it waits; make the line here match the one there to cross it off`),
-    ]
-      .filter(Boolean)
-      .join('; ') || null;
-  if (!ready.length) return result;
-  // Uncommitted edits to the backlog are the person's or the agent's: never commit them with this.
-  const dirty = git(root, ['status', '--porcelain', '--', FILE]);
-  if (!dirty.ok || dirty.out) {
-    return { ...result, waiting: [...result.waiting, ...ready.map((e) => e.title)], problem: `${ready.length} item${ready.length === 1 ? ' is' : 's are'} on ${main.label} and not crossed off: ${FILE} has uncommitted changes. Commit them and run this again.` };
+  const waiting = [];
+  const written = [];
+  for (const f of files) {
+    const shown = git(root, ['show', `${main.ref}:./${f.rel}`]);
+    if (!shown.ok) {
+      waiting.push(...f.built.map((e) => label(e, f.name)));
+      problems.push(`nothing in ${f.name} was crossed off: ${main.label} has no ${f.rel}${main.unfetched ? ' (it was never fetched)' : ''}`);
+      continue;
+    }
+    const { ready, waiting: still, differs } = confirmable(f.md, shown.out, { bugs: f.name === 'BUGS.md' });
+    waiting.push(...still.map((e) => label(e, f.name)));
+    problems.push(...differs.map((e) => `"${e.title}" is on ${main.label} with a different \`Built:\` line, so it waits; make the line here match the one there to cross it off`));
+    if (!ready.length) continue;
+    const some = `${ready.length} item${ready.length === 1 ? ' is' : 's are'} on ${main.label} and not crossed off`;
+    // Uncommitted edits to a records file are the person's or the agent's: never commit them with this.
+    const dirty = git(root, ['status', '--porcelain', '--', f.rel]);
+    if (!dirty.ok || dirty.out) {
+      waiting.push(...ready.map((e) => label(e, f.name)));
+      problems.push(`${some}: ${f.rel} has uncommitted changes. Commit them and run this again.`);
+      continue;
+    }
+    const dateOf = (e) => e.builtLines.map((l) => arrivedOn(root, main.ref, f.rel, l)).filter(Boolean).sort().pop() ?? today;
+    const next = strike(f.md, ready, dateOf, main.ref);
+    // Read back: exactly those entries are now done, and nothing else changed.
+    const after = next === null ? [] : read(next, f.name);
+    const before = read(f.md, f.name);
+    const lines = new Set(ready.map((e) => e.line));
+    const okBack =
+      next !== null &&
+      after.length === before.length &&
+      after.every((e, i) => (lines.has(before[i].line) ? e.done && norm(e.title) === norm(before[i].title) : e.heading === before[i].heading && e.body === before[i].body));
+    if (!okBack) {
+      waiting.push(...ready.map((e) => label(e, f.name)));
+      problems.push(`${some}: the changed ${f.name} did not read back as those items finished, so it was left as it was`);
+      continue;
+    }
+    const tmp = `${f.path}.signal-confirm-${process.pid}`;
+    writeFileSync(tmp, next);
+    renameSync(tmp, f.path);
+    written.push({ ...f, ready });
   }
-  const next = strike(md, ready, (e) => e.builtLines.map((l) => arrivedOn(root, main.ref, l)).filter(Boolean).sort().pop() ?? today);
-  if (next === null) return { ...result, problem: `nothing was crossed off: ${FILE} changed while it was read` };
-  // Read back: exactly those entries are now done, and nothing else changed.
-  const after = parseEntries(next);
-  const before = parseEntries(md);
-  const titles = new Set(ready.map((e) => e.line));
-  const okBack =
-    after.length === before.length &&
-    after.every((e, i) => (titles.has(before[i].line) ? e.done && norm(e.title) === norm(before[i].title) : e.heading === before[i].heading && e.body === before[i].body));
-  if (!okBack) return { ...result, problem: `nothing was crossed off: the struck headings did not read back as done` };
-  const tmp = `${path}.signal-confirm-${process.pid}`;
-  writeFileSync(tmp, next);
-  renameSync(tmp, path);
-  result.crossed = ready.map((e) => e.title);
-  if (commit) {
-    const what = ready.length === 1 ? `"${ready[0].title}"` : `${ready.length} items`;
-    // Only BACKLOG.md, with Signal's own message: the project's commit hooks and signing are for its
-    // code, and a hook or a signing prompt must never stop or stall the start of a build.
-    const c = git(root, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Backlog: cross off ${what}, built and on ${main.ref}`, '--', FILE], { timeout: FETCH_SECONDS * 1000 });
+  result.waiting = waiting;
+  result.crossed = written.flatMap((f) => f.ready.map((e) => label(e, f.name)));
+  if (written.length && commit) {
+    const all = written.flatMap((f) => f.ready);
+    const what = all.length === 1 ? `"${all[0].title}"` : `${all.length} items`;
+    const kind = written.length > 1 ? 'Records' : written[0].name === 'BUGS.md' ? 'Bugs' : 'Backlog';
+    // Only the records files, with Signal's own message: the project's commit hooks and signing are
+    // for its code, and a hook or a signing prompt must never stop or stall the start of a build.
+    const c = git(
+      root,
+      ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `${kind}: cross off ${what}, built and on ${main.ref}`, '--', ...written.map((f) => f.rel)],
+      { timeout: FETCH_SECONDS * 1000 },
+    );
     result.committed = c.ok;
     if (!c.ok) {
-      // Left uncommitted, the struck file would be swept into the build's own commit, or read by a
-      // sprint as an attempt's leftover change. Put it back.
-      writeFileSync(path, md);
+      // Left uncommitted, the changed files would be swept into the build's own commit, or read by a
+      // sprint as an attempt's leftover change. Put them back.
+      for (const f of written) writeFileSync(f.path, f.md);
+      result.waiting = [...result.waiting, ...result.crossed];
       result.crossed = [];
-      result.waiting = [...result.waiting, ...ready.map((e) => e.title)];
-      result.problem = `${ready.length} item${ready.length === 1 ? ' is' : 's are'} on ${main.label} and not crossed off: the commit failed (${c.err.split('\n')[0] || 'no reason given'})`;
+      problems.push(`${all.length} item${all.length === 1 ? ' is' : 's are'} on ${main.label} and not crossed off: the commit failed (${c.err.split('\n')[0] || 'no reason given'})`);
     }
   }
+  result.problem = problems.join('; ') || null;
   return result;
 }
 
@@ -197,7 +241,7 @@ function main(argv) {
     return 0;
   }
   const r = crossOff(root, { fetch: !argv.includes('--no-fetch'), commit: !argv.includes('--no-commit') });
-  process.stdout.write(report(r) || 'Signal: no item in .planning/BACKLOG.md is built and waiting.\n');
+  process.stdout.write(report(r) || 'Signal: no item in .planning/BACKLOG.md or BUGS.md is built and waiting.\n');
   return 0;
 }
 

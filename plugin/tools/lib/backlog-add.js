@@ -29,7 +29,7 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { gitEnv } from './git-env.js';
-import { matchItem, parseEntries, titleOf } from './open-items.js';
+import { flatBugs, matchItem, parseEntries, titleOf } from './open-items.js';
 import { scrubSensitive } from './scrub.js';
 
 const FILES = { backlog: 'BACKLOG.md', bug: 'BUGS.md', question: 'OPEN-QUESTIONS.md' };
@@ -92,15 +92,8 @@ export function sectionsOf(md) {
   return out;
 }
 
-/**
- * A BUGS.md in the shape the classic `/sig:add --bug` wrote: each bug its own `## ` heading, no
- * `### ` entries. A new bug is added in that shape, not under one of the bugs as if it were a section.
- */
-export function flatBugs(md) {
-  const e = parseEntries(md);
-  // A section-shaped file whose bugs are all gone has `## ` headings with nothing under them: not flat.
-  return e.some((x) => x.level === 2 && x.body) && !e.some((x) => x.level >= 3);
-}
+// `flatBugs` lives in open-items.js, beside the parser that reads a flat BUGS.md's `## ` headings as bugs.
+export { flatBugs };
 
 /** The flat-shape bug entry, as the classic capture wrote it. */
 export function flatBugText({ title, words: w, date }) {
@@ -136,7 +129,7 @@ export function titleProblem(title) {
  * finished work waiting to reach the main branch: new words for it are new work, not a repeat.
  */
 export function duplicatesOf(title, entries) {
-  const open = entries.filter((e) => e.level >= 3 && !e.done && !e.built);
+  const open = entries.filter((e) => (e.item ?? e.level >= 3) && !e.done && !e.built);
   const exact = open.filter((e) => norm(e.title) === norm(title));
   const want = words(title);
   const close = open.filter((e) => {
@@ -211,8 +204,7 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
     };
   // In a flat BUGS.md each `## ` heading is a bug, so it counts for repeats too.
   const all = Object.values(FILES).flatMap((f) =>
-    parseEntries(readOr(join(root, '.planning', f)))
-      .map((e) => ({ ...e, file: f, level: f === FILES.bug && flatBugs(readOr(join(root, '.planning', f))) && e.level === 2 ? 3 : e.level })),
+    parseEntries(readOr(join(root, '.planning', f)), { bugs: f === FILES.bug }).map((e) => ({ ...e, file: f })),
   );
   const dup = duplicatesOf(t, all);
   if (dup.exact.length)
@@ -242,7 +234,15 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   const read = titleOf(t);
   const mine = after.filter((e) => e.level === (flat ? 2 : 3) && !e.done && !e.built && e.title === read);
   if (mine.length !== 1 || (!flat && norm(mine[0].section ?? '') !== norm(section))) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
-  if (kind === 'backlog' && matchItem(t, after).target !== mine[0]) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
+  // `/sig:build` looks in both files, so the title must find this entry among both.
+  const other = kind === 'backlog' ? FILES.bug : kind === 'bug' ? 'BACKLOG.md' : null;
+  const findable =
+    other &&
+    matchItem(t, [
+      ...parseEntries(next, { bugs: kind === 'bug' }).map((e) => ({ ...e, mine: true })),
+      ...parseEntries(readOr(join(root, '.planning', other)), { bugs: other === FILES.bug }),
+    ]).target;
+  if (other && !(findable?.mine && findable.line === mine[0].line)) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
   const keptBefore = parseEntries(md).map((e) => `${e.level} ${e.heading}`);
   const existed = flat || sectionsOf(md).some((x) => norm(x.name) === norm(section));
   const keptAfter = after.filter((e) => e !== mine[0] && (existed || e.level !== 2 || norm(e.heading) !== norm(section))).map((e) => `${e.level} ${e.heading}`);
@@ -276,8 +276,7 @@ export function appendWords(root, { title, words: w, date, keepSensitive = false
   for (const name of Object.values(FILES)) {
     const file = join(root, '.planning', name);
     const md = readOr(file);
-    const flat = name === FILES.bug && flatBugs(md);
-    const target = parseEntries(md).find((e) => !e.done && !e.built && (e.level >= 3 || (flat && e.level === 2)) && norm(e.title) === norm(titleOf(String(title ?? ''))));
+    const target = parseEntries(md, { bugs: name === FILES.bug }).find((e) => !e.done && !e.built && e.item && norm(e.title) === norm(titleOf(String(title ?? ''))));
     if (!target) continue;
     const lines = md.replace(/\r\n?/g, '\n').split('\n');
     let fence = false;
@@ -293,7 +292,7 @@ export function appendWords(root, { title, words: w, date, keepSensitive = false
     }
     // A classic bug ends with a `---` divider; the words go above it.
     let at = end;
-    while (at > target.line && (!lines[at - 1].trim() || (flat && lines[at - 1].trim() === '---'))) at -= 1;
+    while (at > target.line && (!lines[at - 1].trim() || (target.level === 2 && lines[at - 1].trim() === '---'))) at -= 1;
     const added = `Added ${date} with /sig:add, in the person's words:\n\n${quoteWords(w)}`;
     const next = [...lines.slice(0, at), '', ...added.split('\n'), ...lines.slice(at)].join('\n');
     const before = parseEntries(md).map((e) => `${e.level} ${e.heading}`).join('\n');
@@ -378,7 +377,7 @@ function main(argv) {
     }
     const md = readOr(join(root, '.planning', FILES[o.kind]));
     if (o.kind === 'bug' && flatBugs(md)) {
-      const bugs = parseEntries(md).filter((e) => e.level === 2 && !e.done);
+      const bugs = parseEntries(md, { bugs: true }).filter((e) => e.item && !e.done && !e.built);
       process.stdout.write(
         `Signal: .planning/BUGS.md lists each bug as its own \`## \` heading, with no sections. A new bug is added the same way at the end: give a title and no section. Its bugs:\n` +
           bugs.map((e) => `- ${e.title}\n`).join(''),

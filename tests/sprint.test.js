@@ -136,6 +136,15 @@ describe('a sprint', () => {
     expect(r.text).toMatch(/stays open with its `Built:` line; the next \/sig:build or sprint crosses it off once the branch is merged into main/);
   });
 
+  it('marks a built bug fixed before it starts, when its Built: line is on main', () => {
+    writeFileSync(join(root, '.planning', 'BUGS.md'), '# Bugs\n\n## Sidebar times never update\n\n**Status:** needs-triage\n\nBuilt: they tick, earlier.\n\n---\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'bug built earlier');
+    const r = sprint('build');
+    expect(r.said).toMatch(/crossed off 1 item whose work is on the local main branch \(this project has no remote\):\n- Sidebar times never update \(BUGS\.md\)/);
+    expect(readFileSync(join(root, '.planning', 'BUGS.md'), 'utf8')).toMatch(/^\*\*Status:\*\* fixed \d{4}-\d{2}-\d{2}: built, and on main \(was: needs-triage\)$/m);
+  });
+
   it('sends back a session that crossed its own item off', () => {
     const r = sprint('strike,build,build', { titles: ['Alpha'] });
     expect(r.text).toMatch(/you crossed off "Alpha" in its heading/);

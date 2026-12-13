@@ -35,7 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
-import { checkFiled, namesFile, outsideFiles, parseEntries, shapeOf, titleOf, untestedChecks } from '../tools/lib/open-items.js';
+import { checkFiled, findRecord, namesFile, outsideFiles, shapeOf, untestedChecks } from '../tools/lib/open-items.js';
 import { gitEnv } from '../tools/lib/git-env.js';
 import { changeSince, findRecordsRoot, notePath, recordsText, rulesAtBase } from './records-root.js';
 
@@ -58,8 +58,8 @@ function lastFromTranscript(path) {
 /** Whether the note's item has sizes drafted and none picked (its note is kept for the person's reply). */
 function drafted(root, path) {
   try {
-    const title = String(JSON.parse(readFileSync(path, 'utf8')).title).toLowerCase();
-    const e = parseEntries(recordsText(root)).find((x) => x.level >= 3 && titleOf(x.heading).toLowerCase() === title);
+    const note = JSON.parse(readFileSync(path, 'utf8'));
+    const e = findRecord(recordsText(root), note.title, note.file);
     return Boolean(e && shapeOf(e.body).drafted);
   } catch {
     return false;
@@ -93,7 +93,7 @@ function builtSince(root, base, tips = []) {
 
 /** Whether the note's item is now done, or has a Built: line it did not have before. */
 function finishedNow(note, after) {
-  const find = (md) => parseEntries(md).find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === String(note.title).toLowerCase());
+  const find = (md) => findRecord(md, note.title, note.file);
   const was = find(note.records ?? '');
   const now = find(after);
   if (!now) return true;
@@ -134,11 +134,12 @@ function main() {
   const message =
     typeof event.last_assistant_message === 'string' ? event.last_assistant_message : event.transcript_path ? lastFromTranscript(event.transcript_path) : '';
   const after = recordsText(root);
-  const r = checkFiled({ message, before: note.records, after, targetTitle: note.title, items: Array.isArray(note.items) ? note.items : [] });
+  const r = checkFiled({ message, before: note.records, after, targetTitle: note.title, targetFile: note.file, items: Array.isArray(note.items) ? note.items : [] });
   const change = note.base && Array.isArray(note.items) ? changeSince(root, note.base) : { files: [] };
   const rules = note.base && change.files.length ? rulesAtBase(root, note.base, change.files).filter((x) => x.kept) : [];
   // The item as it stands now: shaped during the build, its Files: list against what changed.
-  const target = parseEntries(after).find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === String(note.title).toLowerCase());
+  const target = findRecord(after, note.title, note.file);
+  const file = note.file ?? 'BACKLOG.md';
   const shape = target ? shapeOf(target.body) : { files: [], checks: [], drafted: false };
   // Sizes drafted and no code yet: the turn ends to ask the person. Keep the note for their reply.
   if (shape.drafted && !change.files.length && r.ok) return 0;
@@ -146,7 +147,7 @@ function main() {
   const outside = shape.files.length ? outsideFiles(shape.files, change.files).filter((f) => !namesFile(message, f)) : [];
   const untested = !unshaped && change.files.length ? untestedChecks(shape.checks, change.files) : [];
   // The build crossed its own item off. Signal does that once the work is on the main branch.
-  const was = parseEntries(note.records ?? '').find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === String(note.title).toLowerCase());
+  const was = findRecord(note.records ?? '', note.title, note.file);
   const struck = Boolean(target?.done && was && !was.done);
   if (r.ok && rules.length === 0 && !unshaped && outside.length === 0 && untested.length === 0 && !struck) {
     rmSync(notePath(event.session_id, root), { force: true });
@@ -163,8 +164,11 @@ function main() {
     );
   if (struck)
     parts.push(
-      `Signal: you crossed off "${note.title}" in its heading. Signal crosses an item off itself, once its work is on the main branch. ` +
-        `Put the heading back to \`### ${note.title}\`, keep the \`Built:\` line under it, and commit.\n`,
+      target.status && was.status && target.status.text !== was.status.text
+        ? `Signal: you marked "${note.title}" finished in its \`**Status:**\` line. Signal does that itself, once the work is on the main branch. ` +
+            `Put the line back to \`**Status:** ${was.status.text}\`, keep the \`Built:\` line under the bug, and commit.\n`
+        : `Signal: you crossed off "${note.title}" in its heading. Signal crosses an item off itself, once its work is on the main branch. ` +
+            `Put the heading back to \`${'#'.repeat(was.level)} ${was.heading}\`, keep the \`Built:\` line under it, and commit.\n`,
     );
   if (unshaped && shape.drafted)
     parts.push(
@@ -173,7 +177,7 @@ function main() {
     );
   else if (unshaped)
     parts.push(
-      `Signal: "${note.title}" still has no \`Files:\` list and \`Checks:\` bullets in .planning/BACKLOG.md. Write them in as they stand for what you built, ` +
+      `Signal: "${note.title}" still has no \`Files:\` list and \`Checks:\` bullets in .planning/${file}. Write them in as they stand for what you built, ` +
         `and say in your final message that they were written after the build.\n`,
     );
   if (outside.length)

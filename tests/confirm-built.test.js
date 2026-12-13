@@ -355,7 +355,7 @@ describe('start-build.js', () => {
 describe('the CLI', () => {
   it('prints what is waiting, and a plain line when nothing is', () => {
     const cli = () => spawnSync(process.execPath, [CLI, '--no-fetch'], { cwd: dir, encoding: 'utf8' }).stdout;
-    expect(cli()).toMatch(/no item in .planning\/BACKLOG.md is built and waiting/);
+    expect(cli()).toMatch(/no item in .planning\/BACKLOG.md or BUGS.md is built and waiting/);
     buildOnBranch();
     expect(cli()).toMatch(/1 item is built and waiting/);
   });

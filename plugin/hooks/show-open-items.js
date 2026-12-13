@@ -22,8 +22,9 @@ import { findRecordsRoot, notePath, readOr, startBuild } from './records-root.js
 
 function sessionItem(path, entries) {
   try {
-    const title = String(JSON.parse(readFileSync(path, 'utf8')).title).toLowerCase();
-    return entries.find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === title) ?? null;
+    const note = JSON.parse(readFileSync(path, 'utf8'));
+    const title = String(note.title).toLowerCase();
+    return entries.find((e) => e.item && titleOf(e.heading).toLowerCase() === title && e.file === (note.file ?? 'BACKLOG.md')) ?? null;
   } catch {
     return null;
   }
@@ -42,9 +43,11 @@ function main() {
   if (!root) return 0;
   // `/sig:build` starts its own build (`start-build.js`), matching loose words; don't start it twice.
   if (/^\s*\/sig:build\b/.test(event.prompt)) return 0;
-  const entries = parseEntries(readOr(join(root, '.planning', 'BACKLOG.md')));
-  // A reply that names no item (the person picking a size) carries on with the item this session is on.
-  const target = findTarget(event.prompt, entries) ?? sessionItem(notePath(event.session_id, root), entries);
+  const backlog = parseEntries(readOr(join(root, '.planning', 'BACKLOG.md'))).map((e) => ({ ...e, file: 'BACKLOG.md' }));
+  const bugs = parseEntries(readOr(join(root, '.planning', 'BUGS.md')), { bugs: true }).map((e) => ({ ...e, file: 'BUGS.md' }));
+  // A reply that names no item (the person picking a size) carries on with the item this session is on,
+  // a backlog item or a bug. A prompt is matched by name against the backlog only, as before.
+  const target = findTarget(event.prompt, backlog) ?? sessionItem(notePath(event.session_id, root), [...backlog, ...bugs]);
   if (!target) return 0;
   process.stdout.write(startBuild(root, event.session_id, target) + '\n');
   return 0;
