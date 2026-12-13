@@ -415,3 +415,72 @@ describe('/sig:add and a built classic bug', () => {
     expect(appendWords(dir, { title: BUG, words: 'x', date: '2026-12-12', commit: false }).ok).toBe(false);
   });
 });
+
+describe('found by the independent review', () => {
+  it('a backlog item with a Status line is crossed off by its heading, not left waiting forever', () => {
+    git('switch', '-q', '-c', 'fix');
+    writeFileSync(file('BACKLOG.md'), backlog().replace('`src/csv.js`.\n', '`src/csv.js`.\n**Status:** in progress\n\nBuilt: CSV export.\n'));
+    commitAll('built');
+    mergeOnRemote('merge');
+    const r = crossOff(dir);
+    expect(r).toMatchObject({ crossed: ['Export reports as CSV files'], committed: true, problem: null });
+    expect(backlog()).toMatch(/^### ~~Export reports as CSV files~~ · \*\*DONE — \d{4}-\d{2}-\d{2}\*\*$/m);
+    expect(backlog()).toContain('**Status:** in progress');
+  });
+
+  it('withdrawn, not-a-bug, invalid, obsolete, superseded and a bold Fixed are finished', () => {
+    for (const st of ['withdrawn (duplicate)', 'not-a-bug (closed 2026-08-01)', 'invalid', 'obsolete', 'superseded by B9', '**Fixed**', '✓ fixed']) {
+      const e = parseEntries(`# Bugs\n\n## Some bug that was reported\n\n**Status:** ${st}\n`, { bugs: true })[0];
+      expect([st, e.done]).toEqual([st, true]);
+    }
+    expect(parseEntries('# Bugs\n\n## Some bug that was reported\n\n**Status:** not fixed yet\n', { bugs: true })[0].done).toBe(false);
+  });
+
+  it('a short exact title is that item even when a bug shares its words', () => {
+    const e = [
+      ...parseEntries('# Backlog\n\n## UI\n\n### Dark mode\nx\n').map((x) => ({ ...x, file: 'BACKLOG.md' })),
+      ...parseEntries('# Bugs\n\n## Dark mode flickers\n\n**Status:** confirmed\n', { bugs: true }).map((x) => ({ ...x, file: 'BUGS.md' })),
+    ];
+    expect(matchItem('Dark mode', e).target).toMatchObject({ title: 'Dark mode', file: 'BACKLOG.md' });
+    expect(matchItem('Dark mode flickers', e).target).toMatchObject({ file: 'BUGS.md' });
+  });
+
+  it('two items with the same title are not guessed, and the person is asked to reword one', () => {
+    writeFileSync(file('BUGS.md'), CLASSIC + '\n## Export reports as CSV files\n\n**Status:** confirmed\n');
+    commitAll('twin');
+    const out = start('Export reports as CSV files');
+    expect(out).toMatch(/could mean more than one open item/);
+    expect(out).toMatch(/They have the same title, so no words can tell them apart/);
+  });
+
+  it('a reply in a bug build carries on with that bug, as it does with a backlog item', () => {
+    const session = randomUUID();
+    start(BUG, { CLAUDE_CODE_SESSION_ID: session });
+    const r = spawnSync(process.execPath, [join(HOOKS, 'show-open-items.js')], {
+      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, cwd: dir, prompt: 'Go with the first size.' }),
+      encoding: 'utf8',
+    });
+    expect(r.stdout).toMatch(new RegExp(`before you build "${BUG}"`));
+  });
+
+  it('in a flat BUGS.md, a `## ` summary table is not a bug', () => {
+    const md = '# Bugs\n\n## Summary\n\n| ID | File |\n|---|---|\n| B1 | `src/a.js` |\n\n## Export button does nothing on Safari\n\nIn `src/a.js`.\n';
+    expect(parseEntries(md, { bugs: true }).map((e) => [e.title, e.item])).toEqual([
+      ['Summary', false],
+      ['Export button does nothing on Safari', true],
+    ]);
+  });
+
+  it('a backlog item under no section is not called a bug', () => {
+    const e = parseEntries('# Backlog\n\n### Add CSV export to reports\nx\n').map((x) => ({ ...x, file: 'BACKLOG.md' }));
+    const text = renderBeforeBuild(e[0], relevantItems(e[0], e, []));
+    expect(text).toMatch(/is under no `## ` section/);
+    expect(text).not.toMatch(/is a bug/);
+  });
+
+  it('/sig:add refuses a backlog title that an open bug already has', async () => {
+    const { addEntry } = await import('../plugin/tools/lib/backlog-add.js');
+    const r = addEntry(dir, { title: BUG, section: 'Reports', words: 'x', date: '2026-12-12', notDuplicate: true });
+    expect(r).toMatchObject({ ok: false, why: expect.stringMatching(/already open .*BUGS\.md/) });
+  });
+});

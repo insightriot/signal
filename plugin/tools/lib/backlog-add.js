@@ -234,7 +234,15 @@ export function addEntry(root, { kind = 'backlog', title, section, words: w, new
   const read = titleOf(t);
   const mine = after.filter((e) => e.level === (flat ? 2 : 3) && !e.done && !e.built && e.title === read);
   if (mine.length !== 1 || (!flat && norm(mine[0].section ?? '') !== norm(section))) return { ok: false, why: 'Not filed: the entry did not read back as one open item in its section. Nothing was written.' };
-  if (kind === 'backlog' && matchItem(t, after).target !== mine[0]) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
+  // `/sig:build` looks in both files, so the title must find this entry among both.
+  const other = kind === 'backlog' ? FILES.bug : kind === 'bug' ? 'BACKLOG.md' : null;
+  const findable =
+    other &&
+    matchItem(t, [
+      ...parseEntries(next, { bugs: kind === 'bug' }).map((e) => ({ ...e, mine: true })),
+      ...parseEntries(readOr(join(root, '.planning', other)), { bugs: other === FILES.bug }),
+    ]).target;
+  if (other && !(findable?.mine && findable.line === mine[0].line)) return { ok: false, why: `Not filed: /sig:build "${t}" would not find this entry by its title. Reword the title. Nothing was written.` };
   const keptBefore = parseEntries(md).map((e) => `${e.level} ${e.heading}`);
   const existed = flat || sectionsOf(md).some((x) => norm(x.name) === norm(section));
   const keptAfter = after.filter((e) => e !== mine[0] && (existed || e.level !== 2 || norm(e.heading) !== norm(section))).map((e) => `${e.level} ${e.heading}`);

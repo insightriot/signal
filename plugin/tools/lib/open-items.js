@@ -28,7 +28,7 @@ const FILE_TOKEN_RE = /`([^`\s]*(?:\/[^`\s]*|\.[a-z]{1,5}))`/gi;
 /** The first `**Status:**` line of a bug, in the shape the classic `/sig:add --bug` wrote. */
 export const STATUS_LINE_RE = /^\s*\*\*Status:\*\*\s*(.*)$/;
 /** A status that says the bug is finished: `fixed in PR #160`, `` `dismissed` ``, and the like. */
-const STATUS_DONE_RE = /^`?(?:fixed|dismissed|closed|resolved|done|wontfix|won['’]t fix|duplicate)\b/i;
+const STATUS_DONE_RE = /^[\s*_`~✓✔✅]*(?:fixed|dismissed|closed|resolved|done|wontfix|won['’]t fix|duplicate|withdrawn|not[- ]a[- ]bug|invalid|obsolete|superseded)\b/i;
 
 /**
  * A BUGS.md in the shape the classic `/sig:add --bug` wrote: each bug its own `## ` heading, no
@@ -77,8 +77,10 @@ export function parseEntries(md, { bugs = false } = {}) {
     entries.push(cur);
   });
   const flat = bugs && entries.some((x) => x.level === 2 && x.lines.join('').trim()) && !entries.some((x) => x.level >= 3);
-  // A bug's own `## ` heading is an item; elsewhere a `## ` heading is a section.
-  const bugItem = (e) => bugs && e.level === 2 && (flat || e.status !== null);
+  // A bug's own `## ` heading is an item; elsewhere a `## ` heading is a section. In a flat file a
+  // `## ` heading whose text opens with a table is a summary of the bugs, not a bug.
+  const opensWithTable = (e) => /^\s*\|/.test(e.lines.find((l) => l.trim()) ?? '');
+  const bugItem = (e) => bugs && e.level === 2 && (e.status !== null || (flat && !opensWithTable(e)));
   // An item's marks include its subheadings' (`#### Notes` under `### Item`); a subheading is not an item.
   let item = null;
   for (const e of entries) {
@@ -101,7 +103,8 @@ export function parseEntries(md, { bugs = false } = {}) {
     const isBug = bugItem(entry);
     const done = e.done || Boolean(bugs && !sub && e.status && STATUS_DONE_RE.test(e.status.text));
     // A flat bug has no section: the other bugs are not its neighbours by place in the file.
-    return { ...e, section: isBug ? null : e.section, item: isBug || (e.level >= 3 && !underBug), done, built: !sub && !done && builtLines.length > 0, builtLines, allBuiltLines, body };
+    // A Status line means something only in BUGS.md: a backlog item is crossed off by its heading.
+    return { ...e, status: bugs ? e.status : null, section: isBug ? null : e.section, item: isBug || (e.level >= 3 && !underBug), done, built: !sub && !done && builtLines.length > 0, builtLines, allBuiltLines, body };
   });
 }
 
@@ -168,8 +171,12 @@ const titleWords = (s) => new Set(norm(s).split(/[^a-z0-9]+/).filter((w) => w.le
  */
 export function matchItem(request, entries) {
   const open = entries.filter((e) => e.item && !e.done && !e.built);
+  // The request is an item's whole title, of any length: that item, unless two share the title.
+  const same = open.filter((e) => norm(e.title) === norm(request));
+  if (same.length) return same.length === 1 ? { target: same[0], candidates: [] } : { target: null, candidates: same };
   const exact = findTarget(request, open);
-  if (exact) return { target: exact, candidates: [] };
+  const twins = exact ? open.filter((e) => e !== exact && norm(e.title) === norm(exact.title)) : [];
+  if (exact) return twins.length ? { target: null, candidates: [exact, ...twins] } : { target: exact, candidates: [] };
   const want = titleWords(request);
   if (!want.size) return { target: null, candidates: [] };
   const scored = open
@@ -233,7 +240,7 @@ export function renderBeforeBuild(target, { open, done, bugs }) {
   const parts = [
     `Signal: before you build "${target.title}", here are the project's records that sit beside it. Full text is in the file at the line given.`,
     ...(target.section === null
-      ? [`"${target.title}" is a bug with its own heading in BUGS.md, so it has no section of neighbours.\n`]
+      ? [file === 'BUGS.md' ? `"${target.title}" is a bug with its own heading in BUGS.md, so it has no section of neighbours.\n` : `"${target.title}" is under no \`## \` section, so it has no section of neighbours.\n`]
       : [
           `Open items in the same ${file === 'BUGS.md' ? 'BUGS.md' : 'backlog'} section ("${target.section}"):`,
           ...(open.length ? open.map((e) => compact(e, file)) : ['(none)\n']),
@@ -241,7 +248,7 @@ export function renderBeforeBuild(target, { open, done, bugs }) {
           ...(withLimits.length ? withLimits.map(doneBlock) : ['(none)\n']),
         ]),
   ];
-  if (bugs.length) parts.push(`Open bugs that name a file this ${target.section === null ? 'bug' : 'section'} names:`, ...bugs.map((e) => compact(e, 'BUGS.md')));
+  if (bugs.length) parts.push(`Open bugs that name a file this ${target.section !== null ? 'section' : file === 'BUGS.md' ? 'bug' : 'item'} names:`, ...bugs.map((e) => compact(e, 'BUGS.md')));
   const closing = [
     'Before you edit any code, decide for each item or limit above: fix it in this build, or leave it with a reason. ' +
       'In your final message, give every item above its own line: its words (or the code name it mentions), then "fixed", or "left, because" and a reason about that item ' +

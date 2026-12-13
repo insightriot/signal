@@ -48,7 +48,9 @@ if (target) {
   process.stdout.write(
     `Signal: "${request}" could mean more than one open item:\n` +
       candidates.map((e) => `- ${e.title}  (${e.file}, line ${e.line})\n`).join('') +
-      'If one of these is it, run this again with its full title. If none is, file it as a new item (below) and run this again.\n',
+      (new Set(candidates.map((e) => e.title.toLowerCase())).size === 1
+        ? 'They have the same title, so no words can tell them apart: ask the person which one, and reword the title of the other so the two differ, commit, and run this again.\n'
+        : 'If one of these is it, run this again with its full title. If none is, file it as a new item (below) and run this again.\n'),
   );
 } else {
   process.stdout.write(
