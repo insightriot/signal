@@ -120,25 +120,13 @@ describe('step 4 — STATE.md goes in the phase commit, with no markFresh after 
     }
   );
 
-  // Step 4b: /sig:checkpoint is archived (archive/commands/checkpoint.md). Its
-  // own ordering check moved to archive/tests/checkpoint-commit-step.test.js.
-  // No live instruction may send a user to it, and resume's stale banner names
-  // the remedy that works: commit STATE.md (tests/is-state-stale.test.js).
-  it('no command, reference, skill or the README tells anyone to run /sig:checkpoint', () => {
-    const PLUGIN = join(CMD, '..');
-    const files = [];
-    const walk = (dir) => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (e.name.endsWith('.md')) files.push(p);
-      }
-    };
-    for (const d of ['commands', 'references', 'skills']) walk(join(PLUGIN, d));
-    files.push(join(PLUGIN, '..', 'README.md'));
-    const hits = files.filter((f) => /\/sig:checkpoint\b/.test(readFileSync(f, 'utf-8').replace(/`\/sig:checkpoint`, the old manual refresh, was archived/g, '')));
+  // Step 4b archived /sig:checkpoint as the way to refresh STATE.md; it came back as something else (it
+  // saves a session's place). No live instruction may offer it as the STATE.md remedy, and resume's stale
+  // banner names the one that works: commit STATE.md (tests/is-state-stale.test.js).
+  it('/sig:checkpoint does not touch STATE.md, and no phase command sends anyone to it', () => {
+    expect(readFileSync(join(CMD, 'checkpoint.md'), 'utf-8')).not.toMatch(/STATE\.md/);
+    const hits = readdirSync(CMD).filter((f) => f !== 'checkpoint.md' && /\/sig:checkpoint\b/.test(readFileSync(join(CMD, f), 'utf-8')));
     expect(hits).toEqual([]);
-    expect(existsSync(join(CMD, 'checkpoint.md'))).toBe(false);
   });
 
   it("resume.md shows the stale banner's remedy as the code prints it", () => {

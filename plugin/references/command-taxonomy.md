@@ -36,10 +36,11 @@ Named for **the phase or the act**, because the six phases are a fixed vocabular
 
 ### 2. Orientation — read-only, tells you where you are
 
-`status` · `resume` · `advise`
+`status` · `resume` · `checkpoint` · `advise`
 
 **Writes nothing** — with one bounded exception, named rather than hidden. `status` is a snapshot;
-`resume` is a briefing that opens the current phase's artifacts; `advise` reads the whole
+`resume` is a briefing that opens the current phase's artifacts;
+`checkpoint` saves the session's place inside the git folder, changing no project file; `advise` reads the whole
 `.planning/` corpus and writes exactly one dated advisory
 (`BACKLOG-REVIEW-YYYY-MM-DD[-N].md`) and nothing else — then, once the user picks a priority,
 appends that pick to the same advisory. It belongs here rather than in *doc upkeep*
