@@ -6,6 +6,31 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.61] — 2026-12-12 — /sig:build builds bugs
+
+### What you can now do
+
+`/sig:build <a few words>` now finds bugs in `.planning/BUGS.md` as well as items in `BACKLOG.md`,
+and builds a bug the same way: the open problems beside it, sizes, a test per check, a `Built:` line.
+When the words fit a bug and a backlog item, it lists both with their file. A built bug is crossed off
+once its `Built:` line is in `BUGS.md` on your main branch, as an item is; one cross-off commit covers
+both files, and uncommitted edits to one file leave only that file as it was.
+
+Both shapes of `BUGS.md` work: sections with `### ` bugs, like `BACKLOG.md`, and the classic one,
+where each bug is its own `## ` heading with a `**Status:**` line, often under a summary table. A
+classic bug is finished when its Status says fixed or dismissed (or closed, resolved, won't fix,
+duplicate), and Signal never offers it for building. Once a built one is on main, Signal rewrites its
+Status line to `fixed <date>: built, and on origin/main (was: <what it said>)` rather than striking
+the heading. Its `### Steps`-style subheadings are part of the bug, not bugs of their own. If the
+agent marks the bug fixed itself, the end-of-build check sends it back to restore the Status line.
+
+`/sig:sprint` still builds backlog items only; its cross-off before the run now covers bugs too.
+`/sig:add` treats a built classic bug as finished, as it does a built item.
+
+### Fixed
+
+- Before a build, the item being built was listed among the open items beside it.
+
 ## [0.1.60] — 2026-12-11 — Items are crossed off only once their work is on main
 
 ### What you can now do

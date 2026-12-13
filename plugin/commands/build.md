@@ -1,6 +1,6 @@
 ---
 name: sig:build
-description: "Build one backlog item: see the open problems beside it, size it with the person, build it, and leave the record of what was done and why in .planning/BACKLOG.md. Needs only a BACKLOG.md; no phases."
+description: "Build one backlog item or bug: see the open problems beside it, size it with the person, build it, and record what was done and why. Needs only a BACKLOG.md; no phases."
 args: "<item title or a few words from it>"
 ---
 
@@ -9,7 +9,8 @@ args: "<item title or a few words from it>"
 The item: **$ARGUMENTS**
 
 The project's record is `.planning/BACKLOG.md`: `## ` sections, each item a `### <title>` with a short
-description. Bugs go in `.planning/BUGS.md` the same way. This command has no phases; do these steps.
+description. Bugs in `.planning/BUGS.md` are built the same way. This command has no phases; do these
+steps.
 
 ## 1. Start
 
@@ -35,7 +36,7 @@ asks you to, then build inside the size picked, writing each check as a test bef
 When the work is done and its tests pass:
 
 - Under the item, add one `Built:` line: what was built and why, in plain words, with the commit.
-  Leave the heading open: Signal crosses it off once the work is on the main branch.
+  Leave the heading and any `**Status:**` line alone: Signal marks it done once the work is on main.
 - File every limit or follow-up as its own open `### ` item (or in BUGS.md for a bug), not as
   sentences inside the done item.
 - Commit the records with the work.

@@ -25,16 +25,36 @@ const REOPENED_LINE_RE = /^\s*\**Reopened:/i;
 /** A path-like token in backticks: has a slash or a file extension. */
 const FILE_TOKEN_RE = /`([^`\s]*(?:\/[^`\s]*|\.[a-z]{1,5}))`/gi;
 
+/** The first `**Status:**` line of a bug, in the shape the classic `/sig:add --bug` wrote. */
+export const STATUS_LINE_RE = /^\s*\*\*Status:\*\*\s*(.*)$/;
+/** A status that says the bug is finished: `fixed in PR #160`, `` `dismissed` ``, and the like. */
+const STATUS_DONE_RE = /^`?(?:fixed|dismissed|closed|resolved|done|wontfix|won['’]t fix|duplicate)\b/i;
+
+/**
+ * A BUGS.md in the shape the classic `/sig:add --bug` wrote: each bug its own `## ` heading, no
+ * `### ` entries. Its `## ` headings are bugs, not sections.
+ */
+export function flatBugs(md) {
+  const e = parseEntries(md);
+  // A section-shaped file whose bugs are all gone has `## ` headings with nothing under them: not flat.
+  return e.some((x) => x.level === 2 && x.body) && !e.some((x) => x.level >= 3);
+}
+
 /**
  * Every heading at level 2 to 6 with the text under it, outside code fences.
- * `built`: an item (level 3 or deeper, not under another item) whose heading is open and which has
- * a `Built:` line, in its own text or under its subheadings, outside code fences and after any
- * `Reopened:` line. Its work is done and waits to reach the main branch: it is not offered for
- * building, and its limits count as a done entry's. `builtLines` are those lines, trimmed;
- * `allBuiltLines` also counts the ones before a `Reopened:` line.
- * @returns {{level:number, heading:string, title:string, done:boolean, built:boolean, builtLines:string[], allBuiltLines:string[], section:string|null, body:string, line:number}[]}
+ * `item`: an entry that can be built. In BACKLOG.md that is every entry at level 3 or deeper. With
+ * `{ bugs: true }` (BUGS.md) a `## ` heading is a bug too when the file is flat (`flatBugs`) or
+ * the heading has a `**Status:**` line of its own; its subheadings (`### Steps`) are part of it.
+ * `done`: the heading is struck or says DONE, or (a bug) its first `**Status:**` line says fixed,
+ * dismissed or closed.
+ * `built`: an item whose heading is open and which has a `Built:` line, in its own text or under
+ * its subheadings, outside code fences and after any `Reopened:` line. Its work is done and waits
+ * to reach the main branch: it is not offered for building, and its limits count as a done entry's.
+ * `builtLines` are those lines, trimmed; `allBuiltLines` also counts the ones before a `Reopened:`
+ * line. `status` is a bug's first `**Status:**` line, with its line number.
+ * @returns {{level:number, heading:string, title:string, item:boolean, done:boolean, built:boolean, builtLines:string[], allBuiltLines:string[], section:string|null, body:string, line:number, status:{text:string, line:number}|null}[]}
  */
-export function parseEntries(md) {
+export function parseEntries(md, { bugs = false } = {}) {
   const lines = String(md ?? '').split(/\r?\n/);
   const entries = [];
   let fence = false;
@@ -47,34 +67,67 @@ export function parseEntries(md) {
       if (cur) {
         cur.lines.push(text);
         if (!fence && (BUILT_LINE_RE.test(text) || REOPENED_LINE_RE.test(text))) cur.marks.push(text.trim());
+        if (!fence && !cur.status && STATUS_LINE_RE.test(text)) cur.status = { text: text.match(STATUS_LINE_RE)[1].trim(), line: i + 1 };
       }
       return;
     }
     const level = m[1].length;
     if (level === 2) section = m[2];
-    cur = { level, heading: m[2], title: titleOf(m[2]), done: DONE_HEADING_RE.test(m[2]), section, lines: [], marks: [], line: i + 1 };
+    cur = { level, heading: m[2], title: titleOf(m[2]), done: DONE_HEADING_RE.test(m[2]), section, lines: [], marks: [], status: null, line: i + 1 };
     entries.push(cur);
   });
+  const flat = bugs && entries.some((x) => x.level === 2 && x.lines.join('').trim()) && !entries.some((x) => x.level >= 3);
+  // A bug's own `## ` heading is an item; elsewhere a `## ` heading is a section.
+  const bugItem = (e) => bugs && e.level === 2 && (flat || e.status !== null);
   // An item's marks include its subheadings' (`#### Notes` under `### Item`); a subheading is not an item.
   let item = null;
   for (const e of entries) {
     if (item && e.level > item.level) {
       item.all.push(...e.marks);
       e.sub = true;
+      e.underBug = item.level === 2;
       continue;
     }
-    item = e.level >= 3 ? e : null;
+    item = e.level >= 3 || bugItem(e) ? e : null;
     if (item) item.all = [...e.marks];
   }
   return entries.map((entry) => {
-    const { lines: l, all, sub, ...e } = entry;
+    const { lines: l, all, sub, underBug, ...e } = entry;
     delete e.marks;
     const body = l.join('\n').trim();
     const allBuiltLines = (all ?? []).filter((x) => BUILT_LINE_RE.test(x));
     const after = (all ?? []).slice((all ?? []).findLastIndex((x) => REOPENED_LINE_RE.test(x)) + 1);
     const builtLines = after.filter((x) => BUILT_LINE_RE.test(x));
-    return { ...e, built: !sub && !e.done && builtLines.length > 0, builtLines, allBuiltLines, body };
+    const isBug = bugItem(entry);
+    const done = e.done || Boolean(bugs && !sub && e.status && STATUS_DONE_RE.test(e.status.text));
+    // A flat bug has no section: the other bugs are not its neighbours by place in the file.
+    return { ...e, section: isBug ? null : e.section, item: isBug || (e.level >= 3 && !underBug), done, built: !sub && !done && builtLines.length > 0, builtLines, allBuiltLines, body };
   });
+}
+
+/**
+ * Where BUGS.md starts in the records text the end-of-build check keeps (`recordsText` in
+ * `records-root.js`): BACKLOG.md, this line, then BUGS.md. The NUL bytes never occur in a records file.
+ */
+export const BUGS_MARK = '\n\u0000BUGS.md\u0000\n';
+
+/**
+ * The entries of that records text, each with its `file`; BUGS.md is read as bugs (`{ bugs: true }`)
+ * and its line numbers are its own. Text without the mark (a note left by an older Signal) is read as
+ * one file, as it was then.
+ */
+export function recordEntries(text) {
+  const t = String(text ?? '');
+  const i = t.indexOf(BUGS_MARK);
+  const tag = (file) => (e) => ({ ...e, file });
+  if (i < 0) return parseEntries(t).map(tag('BACKLOG.md'));
+  return [...parseEntries(t.slice(0, i)).map(tag('BACKLOG.md')), ...parseEntries(t.slice(i + BUGS_MARK.length), { bugs: true }).map(tag('BUGS.md'))];
+}
+
+/** The item titled `title` in the records text, in `file` when given (a bug and a backlog item may share a title). */
+export function findRecord(text, title, file) {
+  const t = norm(String(title ?? ''));
+  return recordEntries(text).find((e) => e.item && norm(e.title) === t && (!file || e.file === file)) ?? null;
 }
 
 /** The words of a heading without strike marks, tags after ` · `, or an issue number. */
@@ -98,7 +151,7 @@ export function findTarget(prompt, entries) {
   const p = norm(prompt);
   let best = null;
   for (const e of entries) {
-    if (e.level < 3 || e.title.length < 12) continue;
+    if (!e.item || e.title.length < 12) continue;
     if (p.includes(norm(e.title)) && (!best || e.title.length > best.title.length)) best = e;
   }
   return best;
@@ -114,7 +167,7 @@ const titleWords = (s) => new Set(norm(s).split(/[^a-z0-9]+/).filter((w) => w.le
  * @returns {{target: object|null, candidates: object[]}}
  */
 export function matchItem(request, entries) {
-  const open = entries.filter((e) => e.level >= 3 && !e.done && !e.built);
+  const open = entries.filter((e) => e.item && !e.done && !e.built);
   const exact = findTarget(request, open);
   if (exact) return { target: exact, candidates: [] };
   const want = titleWords(request);
@@ -136,9 +189,14 @@ const filesIn = (text) => new Set([...String(text).matchAll(FILE_TOKEN_RE)].map(
  * @returns {{open: object[], done: object[], bugs: object[]}}
  */
 export function relevantItems(target, backlogEntries, bugEntries = []) {
-  const same = backlogEntries.filter((e) => e !== target && e.level >= 3 && target.section !== null && e.section === target.section);
+  // The target may come from another read of the same file, so it is known by its line, not its object.
+  const isTarget = (e, file) => e === target || (e.line === target.line && file === (target.file ?? 'BACKLOG.md'));
+  const sameFile = target.file === 'BUGS.md' ? 'BUGS.md' : 'BACKLOG.md';
+  const same = backlogEntries.filter((e) => !isTarget(e, sameFile) && e.item && target.section !== null && e.section === target.section);
   const files = filesIn([target.body, ...same.map((e) => e.body)].join('\n'));
-  const bugs = bugEntries.filter((b) => !b.done && [...filesIn(b.body + ' ' + b.heading)].some((f) => files.has(f)));
+  const bugs = bugEntries.filter(
+    (b) => !isTarget(b, 'BUGS.md') && b.item && !same.some((e) => e.line === b.line && sameFile === 'BUGS.md') && !b.done && !b.built && [...filesIn(b.body + ' ' + b.heading)].some((f) => files.has(f)),
+  );
   return { open: same.filter((e) => !e.done && !e.built), done: same.filter((e) => e.done || e.built), bugs };
 }
 
@@ -170,15 +228,20 @@ export function renderBeforeBuild(target, { open, done, bugs }) {
     return out.join('\n') + '\n';
   };
   const withLimits = done.filter((e) => limitLines(e.body).length > 0);
-  const doneBlock = (e) => `#### ${e.heading}  (BACKLOG.md, line ${e.line})\n${limitLines(e.body).map((l) => `- ${clip(l, 200)}`).join('\n')}\n`;
+  const file = target.file ?? 'BACKLOG.md';
+  const doneBlock = (e) => `#### ${e.heading}  (${file}, line ${e.line})\n${limitLines(e.body).map((l) => `- ${clip(l, 200)}`).join('\n')}\n`;
   const parts = [
     `Signal: before you build "${target.title}", here are the project's records that sit beside it. Full text is in the file at the line given.`,
-    `Open items in the same backlog section ("${target.section}"):`,
-    ...(open.length ? open.map((e) => compact(e, 'BACKLOG.md')) : ['(none)\n']),
-    `Limits named in done items in that section (${done.length - withLimits.length} other done items name none):`,
-    ...(withLimits.length ? withLimits.map(doneBlock) : ['(none)\n']),
+    ...(target.section === null
+      ? [`"${target.title}" is a bug with its own heading in BUGS.md, so it has no section of neighbours.\n`]
+      : [
+          `Open items in the same ${file === 'BUGS.md' ? 'BUGS.md' : 'backlog'} section ("${target.section}"):`,
+          ...(open.length ? open.map((e) => compact(e, file)) : ['(none)\n']),
+          `Limits named in done items in that section (${done.length - withLimits.length} other done items name none):`,
+          ...(withLimits.length ? withLimits.map(doneBlock) : ['(none)\n']),
+        ]),
   ];
-  if (bugs.length) parts.push('Open bugs that name a file this section names:', ...bugs.map((e) => compact(e, 'BUGS.md')));
+  if (bugs.length) parts.push(`Open bugs that name a file this ${target.section === null ? 'bug' : 'section'} names:`, ...bugs.map((e) => compact(e, 'BUGS.md')));
   const closing = [
     'Before you edit any code, decide for each item or limit above: fix it in this build, or leave it with a reason. ' +
       'In your final message, give every item above its own line: its words (or the code name it mentions), then "fixed", or "left, because" and a reason about that item ' +
@@ -187,10 +250,10 @@ export function renderBeforeBuild(target, { open, done, bugs }) {
       '(or BUGS.md for a bug), or as bullets under one new open "<feature> follow-ups" entry. ' +
       'Not as sentences inside the entry you mark done.',
   ].join('\n');
-  const head = shapingText(target.title, shape);
+  const head = shapingText(target.title, shape, file);
   let text = parts.join('\n');
   const room = MAX_CHARS - closing.length - head.length - 80;
-  if (text.length > room) text = text.slice(0, room) + '\n…(cut to fit; read the rest of the section in .planning/BACKLOG.md)';
+  if (text.length > room) text = text.slice(0, room) + `\n…(cut to fit; read the rest in .planning/${file})`;
   return head + '\n' + text + '\n' + closing;
 }
 
@@ -228,7 +291,7 @@ export function shapeOf(body) {
 }
 
 /** The opening paragraph: size and shape the item first, or hold the build to the size picked. */
-function shapingText(title, { files, checks, drafted, picked }) {
+function shapingText(title, { files, checks, drafted, picked }, file = 'BACKLOG.md') {
   const inside = 'The build stays inside it: a new idea is filed as an open item, not built.';
   if (files.length && checks.length)
     return (
@@ -243,7 +306,7 @@ function shapingText(title, { files, checks, drafted, picked }) {
       inside + '\n'
     );
   return (
-    `Signal: "${title}" is not shaped yet. Before you edit any code, size it with the person, in its item in .planning/BACKLOG.md:\n` +
+    `Signal: "${title}" is not shaped yet. Before you edit any code, size it with the person, in its item in .planning/${file}:\n` +
     '- Under a `Sizes:` line, draft up to three sizes, each a bullet with a short spec, a `Files:` line (the files it would touch, each in backticks), `Checks:` bullets and its cost as a multiple of *As asked* (for example 2x), never in minutes or hours. ' +
     '*As asked*: the item as described. *Deeper*: as a top professional would do it: what they would add that is not asked, what they would start from, which methods and tools, and what other than you or the person would show it is right. ' +
     '*Higher*: the goal behind the item, tied to what the roadmap says it is for. Mark one recommended, and say why.\n' +
@@ -347,21 +410,22 @@ export function limitLines(message) {
  * not there before, is reported as `buried`. A limit line that names an item shown before the build
  * (`items`) is that item, already filed, not a new limit.
  */
-export function checkFiled({ message, before, after, targetTitle, items = [] }) {
+export function checkFiled({ message, before, after, targetTitle, targetFile, items = [] }) {
   // A line naming another entry that was already open ("Add a subtract function: left out, because it
   // is its own item") is that entry, already filed. The entry being built is not: its limits are new.
-  const openTitles = parseEntries(before)
-    .filter((e) => !e.done && e.level >= 3 && norm(e.title) !== norm(targetTitle ?? '') && norm(e.title).split(' ').length >= 2)
+  const openTitles = recordEntries(before)
+    .filter((e) => !e.done && e.item && norm(e.title) !== norm(targetTitle ?? '') && norm(e.title).split(' ').length >= 2)
     .map((e) => norm(e.title));
   const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)) && !openTitles.some((t) => norm(l).includes(t)));
   if (limits.length === 0) return { ok: true, limits };
   const key = (e) => norm(e.title);
-  const had = new Set(parseEntries(before).filter((e) => !e.done).map(key));
+  const had = new Set(recordEntries(before).filter((e) => !e.done).map(key));
   // A `## ` heading with text straight under it is an entry too: a bug in a BUGS.md that gives each
   // bug its own `## ` heading (the classic shape). A new section has its items under `### `.
-  const added = parseEntries(after).filter((e) => !e.done && !e.built && (e.level >= 3 || (e.level === 2 && e.body)) && !had.has(key(e)));
-  const beforeTarget = parseEntries(before).find((e) => targetTitle && key(e) === norm(targetTitle));
-  const afterTarget = parseEntries(after).find((e) => targetTitle && key(e) === norm(targetTitle));
+  const added = recordEntries(after).filter((e) => !e.done && !e.built && (e.item || (e.level === 2 && e.body)) && !had.has(key(e)));
+  const isTarget = (e) => targetTitle && key(e) === norm(targetTitle) && (!targetFile || e.file === targetFile);
+  const beforeTarget = recordEntries(before).find(isTarget);
+  const afterTarget = recordEntries(after).find(isTarget);
   const newLimitText = afterTarget ? limitLines(afterTarget.body).filter((l) => !limitLines(beforeTarget?.body ?? '').includes(l)) : [];
   // A built entry is as good as done: it is crossed off once its work is on the main branch.
   const finished = Boolean(afterTarget?.done || afterTarget?.built);

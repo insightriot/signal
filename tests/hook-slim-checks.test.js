@@ -65,7 +65,7 @@ describe('open-items.js', () => {
 
   it('shows the rest of the section, open and done, and bugs naming a file the section names', () => {
     const e = parseEntries(BACKLOG);
-    const r = relevantItems(findTarget('Planner: water reminders', e), e, parseEntries(BUGS));
+    const r = relevantItems(findTarget('Planner: water reminders', e), e, parseEntries(BUGS, { bugs: true }));
     expect(r.open.map((x) => x.title)).toEqual(['Planner review follow-ups']);
     expect(r.done.map((x) => x.title)).toEqual(['Planner: plant list per bed']);
     expect(r.bugs.map((x) => x.title)).toEqual(['Bed page loses its scroll position']);
@@ -116,7 +116,7 @@ describe('open-items.js', () => {
   it('keeps the before-build text short: bullet leads with their code names, done items as their limits only', () => {
     const e = parseEntries(BACKLOG);
     const t = findTarget('Planner: water reminders', e);
-    const text = renderBeforeBuild(t, relevantItems(t, e, parseEntries(BUGS)));
+    const text = renderBeforeBuild(t, relevantItems(t, e, parseEntries(BUGS, { bugs: true })));
     expect(text).toMatch(/- `?src\/beds\/Bed\.tsx`? is too big\.? \[src\/beds\/Bed\.tsx\]  \(line 12\)/);
     expect(text).toMatch(/- Built\. Known limits: the list is not remembered across visits\./);
     const long = BACKLOG.replace('- `src/beds/Bed.tsx` is too big.', Array.from({ length: 400 }, (_, i) => `- **Item ${i}.** ${'words '.repeat(30)}`).join('\n'));
@@ -130,7 +130,7 @@ describe('open-items.js', () => {
   it('lists each shown item with its lead, and does not take a restated item for a new limit', () => {
     expect(codeTokens('`GET /runs/latest-call` from `madeUpInCall`, `settings.values`, `facts`, `src/a.ts`')).toEqual(['/runs/latest-call', 'madeUpInCall', 'settings.values', 'src/a.ts']);
     const e = parseEntries(BACKLOG);
-    const items = shownItems(relevantItems(findTarget('Planner: water reminders', e), e, parseEntries(BUGS)));
+    const items = shownItems(relevantItems(findTarget('Planner: water reminders', e), e, parseEntries(BUGS, { bugs: true })));
     // An item with no code name is kept: the done entry's limit.
     expect(items.map((i) => i.lead)).toEqual(['src/beds/Bed.tsx is too big.', 'the list is not remembered across visits.', 'Bed page loses its scroll position']);
     // Restating a shown item is not a new limit to file.
@@ -554,7 +554,7 @@ describe('/sig:build: matchItem and start-build.js', () => {
     expect(stop.status).toBe(2);
   });
   it('says what to do when nothing matches, or there is no backlog', () => {
-    expect(start(project(), ['voice', 'layer']).stdout).toMatch(/no open backlog item matches "voice layer"/);
+    expect(start(project(), ['voice', 'layer']).stdout).toMatch(/no open backlog item or bug matches "voice layer"/);
     const bare = mkdtempSync(join(tmpdir(), 'slim-build-'));
     execFileSync('git', ['init', '-q'], { cwd: bare });
     expect(start(bare, ['anything']).stdout).toMatch(/no \.planning\/BACKLOG\.md/);

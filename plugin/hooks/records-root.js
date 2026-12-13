@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 
 import { gitEnv } from '../tools/lib/git-env.js';
-import { governingDocs, parseEntries, relevantItems, renderBeforeBuild, ruleSentences, shownItems } from '../tools/lib/open-items.js';
+import { BUGS_MARK, governingDocs, parseEntries, relevantItems, renderBeforeBuild, ruleSentences, shownItems } from '../tools/lib/open-items.js';
 
 const real = (p) => {
   try {
@@ -42,8 +42,8 @@ export const readOr = (p, fallback = '') => {
   }
 };
 
-/** The records the checks compare: BACKLOG.md and BUGS.md, joined. */
-export const recordsText = (root) => readOr(join(root, '.planning', 'BACKLOG.md')) + '\n' + readOr(join(root, '.planning', 'BUGS.md'));
+/** The records the checks compare: BACKLOG.md and BUGS.md, joined at `BUGS_MARK` (read back with `recordEntries`). */
+export const recordsText = (root) => readOr(join(root, '.planning', 'BACKLOG.md')) + BUGS_MARK + readOr(join(root, '.planning', 'BUGS.md'));
 
 /** Where the before-check leaves its note for the after-check, per session and project. */
 export const notePath = (sessionId, root) =>
@@ -54,10 +54,14 @@ export const notePath = (sessionId, root) =>
  * return the text the agent is shown before it builds.
  */
 export function startBuild(root, sessionId, target) {
-  const items = relevantItems(target, parseEntries(readOr(join(root, '.planning', 'BACKLOG.md'))), parseEntries(readOr(join(root, '.planning', 'BUGS.md'))));
+  const bugs = parseEntries(readOr(join(root, '.planning', 'BUGS.md')), { bugs: true });
+  // A bug's neighbours are the bugs in its own `## ` section (a flat bug has none), then any open bug naming its files.
+  const same = target.file === 'BUGS.md' ? bugs : parseEntries(readOr(join(root, '.planning', 'BACKLOG.md')));
+  const items = relevantItems(target, same, bugs);
+  const file = target.file ?? 'BACKLOG.md';
   if (sessionId)
-    writeFileSync(notePath(sessionId, root), JSON.stringify({ title: target.title, records: recordsText(root), base: headCommit(root), tips: branchTips(root), items: shownItems(items) }));
-  return renderBeforeBuild(target, items);
+    writeFileSync(notePath(sessionId, root), JSON.stringify({ title: target.title, file, records: recordsText(root), base: headCommit(root), tips: branchTips(root), items: shownItems(items) }));
+  return renderBeforeBuild({ ...target, file }, items);
 }
 
 /** The commit each local branch points at now: the end-of-build check counts only commits past these. */
