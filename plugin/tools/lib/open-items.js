@@ -15,12 +15,24 @@ const HEADING_RE = /^(#{2,6})\s+(.*\S)\s*$/;
 const FENCE_RE = /^\s*(```|~~~)/;
 /** A heading whose title is struck through (`~~title~~`), or that says DONE / fixed / closed. */
 const DONE_HEADING_RE = /^~~|\bDONE\b|\*\*(?:fixed|closed|resolved)\b/i;
+/**
+ * A `Built:` line: `/sig:build` writes one when the work is done and leaves the heading open. The
+ * entry is crossed off (`confirm-built.js`) only once that line is on the project's main branch.
+ */
+export const BUILT_LINE_RE = /^\s*\**Built:/im;
+/** A `Reopened:` line: the item needs more work, so the `Built:` lines above it no longer count. */
+const REOPENED_LINE_RE = /^\s*\**Reopened:/i;
 /** A path-like token in backticks: has a slash or a file extension. */
 const FILE_TOKEN_RE = /`([^`\s]*(?:\/[^`\s]*|\.[a-z]{1,5}))`/gi;
 
 /**
  * Every heading at level 2 to 6 with the text under it, outside code fences.
- * @returns {{level:number, heading:string, title:string, done:boolean, section:string|null, body:string, line:number}[]}
+ * `built`: an item (level 3 or deeper, not under another item) whose heading is open and which has
+ * a `Built:` line, in its own text or under its subheadings, outside code fences and after any
+ * `Reopened:` line. Its work is done and waits to reach the main branch: it is not offered for
+ * building, and its limits count as a done entry's. `builtLines` are those lines, trimmed;
+ * `allBuiltLines` also counts the ones before a `Reopened:` line.
+ * @returns {{level:number, heading:string, title:string, done:boolean, built:boolean, builtLines:string[], allBuiltLines:string[], section:string|null, body:string, line:number}[]}
  */
 export function parseEntries(md) {
   const lines = String(md ?? '').split(/\r?\n/);
@@ -32,15 +44,37 @@ export function parseEntries(md) {
     if (FENCE_RE.test(text)) fence = !fence;
     const m = fence ? null : text.match(HEADING_RE);
     if (!m) {
-      if (cur) cur.lines.push(text);
+      if (cur) {
+        cur.lines.push(text);
+        if (!fence && (BUILT_LINE_RE.test(text) || REOPENED_LINE_RE.test(text))) cur.marks.push(text.trim());
+      }
       return;
     }
     const level = m[1].length;
     if (level === 2) section = m[2];
-    cur = { level, heading: m[2], title: titleOf(m[2]), done: DONE_HEADING_RE.test(m[2]), section, lines: [], line: i + 1 };
+    cur = { level, heading: m[2], title: titleOf(m[2]), done: DONE_HEADING_RE.test(m[2]), section, lines: [], marks: [], line: i + 1 };
     entries.push(cur);
   });
-  return entries.map(({ lines: l, ...e }) => ({ ...e, body: l.join('\n').trim() }));
+  // An item's marks include its subheadings' (`#### Notes` under `### Item`); a subheading is not an item.
+  let item = null;
+  for (const e of entries) {
+    if (item && e.level > item.level) {
+      item.all.push(...e.marks);
+      e.sub = true;
+      continue;
+    }
+    item = e.level >= 3 ? e : null;
+    if (item) item.all = [...e.marks];
+  }
+  return entries.map((entry) => {
+    const { lines: l, all, sub, ...e } = entry;
+    delete e.marks;
+    const body = l.join('\n').trim();
+    const allBuiltLines = (all ?? []).filter((x) => BUILT_LINE_RE.test(x));
+    const after = (all ?? []).slice((all ?? []).findLastIndex((x) => REOPENED_LINE_RE.test(x)) + 1);
+    const builtLines = after.filter((x) => BUILT_LINE_RE.test(x));
+    return { ...e, built: !sub && !e.done && builtLines.length > 0, builtLines, allBuiltLines, body };
+  });
 }
 
 /** The words of a heading without strike marks, tags after ` · `, or an issue number. */
@@ -80,7 +114,7 @@ const titleWords = (s) => new Set(norm(s).split(/[^a-z0-9]+/).filter((w) => w.le
  * @returns {{target: object|null, candidates: object[]}}
  */
 export function matchItem(request, entries) {
-  const open = entries.filter((e) => e.level >= 3 && !e.done);
+  const open = entries.filter((e) => e.level >= 3 && !e.done && !e.built);
   const exact = findTarget(request, open);
   if (exact) return { target: exact, candidates: [] };
   const want = titleWords(request);
@@ -98,14 +132,14 @@ const filesIn = (text) => new Set([...String(text).matchAll(FILE_TOKEN_RE)].map(
 
 /**
  * The items to show before building `target`: every other entry in its `##` section, and every
- * open BUGS.md entry that names a file the section names.
+ * open BUGS.md entry that names a file the section names. A built entry is shown as a done one.
  * @returns {{open: object[], done: object[], bugs: object[]}}
  */
 export function relevantItems(target, backlogEntries, bugEntries = []) {
   const same = backlogEntries.filter((e) => e !== target && e.level >= 3 && target.section !== null && e.section === target.section);
   const files = filesIn([target.body, ...same.map((e) => e.body)].join('\n'));
   const bugs = bugEntries.filter((b) => !b.done && [...filesIn(b.body + ' ' + b.heading)].some((f) => files.has(f)));
-  return { open: same.filter((e) => !e.done), done: same.filter((e) => e.done), bugs };
+  return { open: same.filter((e) => !e.done && !e.built), done: same.filter((e) => e.done || e.built), bugs };
 }
 
 /** Claude Code saves a hook's output to a file instead of showing it when it is larger than about 10 KB. */
@@ -309,8 +343,8 @@ export function limitLines(message) {
 /**
  * Whether the limits named were filed. `before` and `after` are BACKLOG.md + BUGS.md text at the
  * start and end of the build. Filed means: at least one open entry exists after that did not
- * before. The target entry, when it is now done and its body carries limit lines that were not
- * there before, is reported as `buried`. A limit line that names an item shown before the build
+ * before. The target entry, when it is now done or built and its body carries limit lines that were
+ * not there before, is reported as `buried`. A limit line that names an item shown before the build
  * (`items`) is that item, already filed, not a new limit.
  */
 export function checkFiled({ message, before, after, targetTitle, items = [] }) {
@@ -325,13 +359,15 @@ export function checkFiled({ message, before, after, targetTitle, items = [] }) 
   const had = new Set(parseEntries(before).filter((e) => !e.done).map(key));
   // A `## ` heading with text straight under it is an entry too: a bug in a BUGS.md that gives each
   // bug its own `## ` heading (the classic shape). A new section has its items under `### `.
-  const added = parseEntries(after).filter((e) => !e.done && (e.level >= 3 || (e.level === 2 && e.body)) && !had.has(key(e)));
+  const added = parseEntries(after).filter((e) => !e.done && !e.built && (e.level >= 3 || (e.level === 2 && e.body)) && !had.has(key(e)));
   const beforeTarget = parseEntries(before).find((e) => targetTitle && key(e) === norm(targetTitle));
   const afterTarget = parseEntries(after).find((e) => targetTitle && key(e) === norm(targetTitle));
   const newLimitText = afterTarget ? limitLines(afterTarget.body).filter((l) => !limitLines(beforeTarget?.body ?? '').includes(l)) : [];
-  const buried = Boolean(afterTarget?.done && newLimitText.length > 0 && added.length === 0);
-  // Limits written into the target while it stays open survive too: nothing deletes an open entry.
-  const keptOpen = Boolean(afterTarget && !afterTarget.done && newLimitText.length > 0);
+  // A built entry is as good as done: it is crossed off once its work is on the main branch.
+  const finished = Boolean(afterTarget?.done || afterTarget?.built);
+  const buried = Boolean(finished && newLimitText.length > 0 && added.length === 0);
+  // Limits written into the target while it stays open and unbuilt survive: nothing deletes it.
+  const keptOpen = Boolean(afterTarget && !finished && newLimitText.length > 0);
   return { ok: added.length > 0 || keptOpen, limits, added: added.map((e) => e.title), buried };
 }
 

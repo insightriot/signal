@@ -13,7 +13,7 @@ This session only sizes. It builds nothing.
 ## 1. Choose the items
 
 If none are named above, list the open `### ` items in `.planning/BACKLOG.md` that have no `Picked:`
-line, in file order, and ask the person which ones go in this sprint. Stop for the answer.
+or `Built:` line, in file order, and ask the person which ones go in this sprint. Stop for the answer.
 
 ## 2. Size each one
 
@@ -43,9 +43,10 @@ Tell them, in these words or plainer:
 - Run it in a terminal in the project folder, not inside Claude Code: it starts its own sessions.
 - It makes a new branch, `sprint/<date>`. It never pushes or merges, and tells each session not to.
 - Each item gets a fresh Claude Code session running `/sig:build`, in the `auto` permission mode.
-  The item is kept only if it is marked done with a `Built:` line, everything is committed, and the
-  project's tests pass when the script runs them. Otherwise that attempt is thrown away and retried,
-  twice. After that the item gets a `Stopped:` line and the sprint moves on.
+  The item is kept only if it gets a new `Built:` line, everything is committed, and the project's
+  tests pass when the script runs them; it is crossed off once the branch is merged. Otherwise
+  that attempt is thrown away and retried, twice. Then the item gets a `Stopped:` line and the sprint
+  moves on.
 - It spends money unattended. `--budget-usd <amount>` caps each session, `--minutes <n>` stops one
   that runs long (default 60), `--max-items <n>` caps the count.
 - If it is interrupted, run the same command again. If the unfinished item left work behind, it lists

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in for the `claude` CLI in tests/sprint.test.js, so no test starts a real session.
 // Each call (other than --version) takes the next action from SPRINT_FAKE ("build,broken,…"),
-// does it in the project like a session would, and prints a result in Claude Code's JSON shape.
+// does it in the project like a session would (`build`: code, a `Built:` line, committed), and prints a result in Claude Code's JSON shape.
 // Every call's arguments and environment flags are appended to $SPRINT_FAKE_DIR/calls.jsonl.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ if (argv[0] === '--version') {
 const dir = process.env.SPRINT_FAKE_DIR;
 const calls = existsSync(join(dir, 'calls.jsonl')) ? readFileSync(join(dir, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).length : 0;
 const env = Object.keys(process.env).filter((k) => k.startsWith('VITEST') || k === 'CLAUDE_CODE_SESSION_ID' || k === 'CLAUDECODE');
-appendFileSync(join(dir, 'calls.jsonl'), JSON.stringify({ argv, env }) + '\n');
+appendFileSync(join(dir, 'calls.jsonl'), JSON.stringify({ argv, env, sprint: process.env.SIGNAL_SPRINT ?? null }) + '\n');
 const action = (process.env.SPRINT_FAKE ?? '').split(',')[calls] ?? 'build';
 
 const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
@@ -26,20 +26,22 @@ const title = prompt.startsWith('/sig:build ') ? prompt.slice('/sig:build '.leng
 const slug = (title ?? 'x').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const backlog = '.planning/BACKLOG.md';
 
-function markDone() {
+// As /sig:build says: a `Built:` line under the item, the heading left open. `strike` also crosses
+// it off, as a session that does not follow the page would.
+function markBuilt(strike = false) {
   const lines = readFileSync(backlog, 'utf8').split('\n');
   const at = lines.indexOf(`### ${title}`);
-  lines[at] = `### ~~${title}~~ · **DONE — ${new Date().toISOString().slice(0, 10)}**`;
+  if (strike) lines[at] = `### ~~${title}~~ · **DONE — ${new Date().toISOString().slice(0, 10)}**`;
   let end = lines.findIndex((l, i) => i > at && /^#{2,3} /.test(l));
   if (end < 0) end = lines.length;
   while (end > at + 1 && lines[end - 1].trim() === '') end--;
   lines.splice(end, 0, 'Built: it, because it was asked for.');
   writeFileSync(backlog, lines.join('\n'));
 }
-function build() {
+function build(strike = false) {
   mkdirSync('src', { recursive: true });
   writeFileSync(join('src', `${slug}.txt`), 'built\n');
-  markDone();
+  markBuilt(strike);
 }
 const commit = (msg) => {
   git('add', '-A');
@@ -48,6 +50,7 @@ const commit = (msg) => {
 
 let message = 'Built it.';
 if (action === 'build') (build(), commit(`Build ${title}`));
+else if (action === 'strike') (build(true), commit(`Build ${title}`));
 else if (action === 'broken') (build(), writeFileSync('broken', 'x\n'), commit(`Build ${title} (broken)`), (message = 'Built it. It touches `broken` too.'));
 else if (action === 'dirty') {
   build();

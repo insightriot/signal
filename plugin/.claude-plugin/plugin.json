@@ -1,7 +1,7 @@
 {
   "name": "sig",
   "description": "Before the agent builds a backlog item, show it the open problems beside the item and agree the job's size with you; after, check that every limit it named was filed. Core command: /sig:build; /sig:sprint sizes several items with you, then builds them one after another unattended. The older six-phase workflow ships frozen. Slash-command prefix: /sig:* (Signal is the project brand; sig is the namespace).",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "author": {
     "name": "InsightRiot"
   },

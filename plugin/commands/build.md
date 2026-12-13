@@ -34,9 +34,8 @@ asks you to, then build inside the size picked, writing each check as a test bef
 
 When the work is done and its tests pass:
 
-- Mark the item done in its heading: strike the title and add the date, as
-  `### ~~<title>~~ · **DONE — YYYY-MM-DD**`. Keep the item in the file; do not delete it.
-- Under it, add one `Built:` line: what was built and why, in plain words, with the commit or PR.
+- Under the item, add one `Built:` line: what was built and why, in plain words, with the commit.
+  Leave the heading open: Signal crosses it off once the work is on the main branch.
 - File every limit or follow-up as its own open `### ` item (or in BUGS.md for a bug), not as
   sentences inside the done item.
 - Commit the records with the work.

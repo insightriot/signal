@@ -6,9 +6,11 @@
 // It sends the agent back once (exit 2, the reason on stderr) when its final message names limits
 // or follow-ups and neither of these holds:
 // - a new open entry was added to `.planning/BACKLOG.md` or `BUGS.md` since the build started;
-// - the entry being built is still open and now carries those limits.
-// When the entry was marked done with the limits written inside it, the message says so: the
-// project removes done entries, and the limits go with them (Step 3 runs 2 and 3).
+// - the entry being built is still open, not built, and now carries those limits.
+// When the entry was marked built or done with the limits written inside it, the message says so:
+// a finished entry is crossed off, and the limits go with it (Step 3 runs 2 and 3).
+// It also sends the agent back when it crossed off the item itself: `/sig:build` adds a `Built:` line
+// and leaves the heading open, and `confirm-built.js` strikes it once the work is on the main branch.
 // It no longer checks that each item the before-check showed has a line of its own: in runs 8 and 9
 // that send-back gained 3 items and wrongly returned 21 already answered; the before-build request for
 // one line per item did the work.
@@ -66,15 +68,24 @@ function drafted(root, path) {
 
 /**
  * Whether anything outside this project's .planning/ changed since `base`: in the working tree,
- * untracked, or in a commit on any branch (a build committed on a branch the session then left).
- * The whole repository counts, so a project in a subfolder sees a change elsewhere in it.
+ * untracked, or in a commit on a local branch (a build committed on a branch the session then left).
+ * The whole repository counts, so a project in a subfolder sees a change elsewhere in it. Commits a
+ * fetch brought, and commits other branches had before the build (`tips`), are not this build's. A
+ * `git pull` into a local branch during the session still counts: the check then runs, as before.
  */
-function builtSince(root, base) {
+function builtSince(root, base, tips = []) {
   const git = (...a) => spawnSync('git', a, { cwd: root, env: gitEnv(root), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const where = ['--', ':/', ':(exclude).planning'];
   const diff = git('diff', '--name-only', base, ...where);
   const added = git('ls-files', '--others', '--exclude-standard', ...where);
-  const commits = git('log', '--all', '--format=%H', '-1', `^${base}`, ...where);
+  // Tips go on stdin: a repository with many branches would pass the argument-size limit.
+  const commits = spawnSync('git', ['log', '--stdin', '--branches', '--format=%H', '-1', ...where], {
+    cwd: root,
+    input: [`^${base}`, ...tips.map((t) => `^${t}`)].join('\n') + '\n',
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: gitEnv(root),
+  });
   // If git cannot answer, count it as built: the check runs, as it did before.
   if (diff.status !== 0 || added.status !== 0 || commits.status !== 0) return true;
   return Boolean(diff.stdout.trim() || added.stdout.trim() || commits.stdout.trim());
@@ -86,8 +97,7 @@ function finishedNow(note, after) {
   const was = find(note.records ?? '');
   const now = find(after);
   if (!now) return true;
-  const built = (e) => /^\s*\**Built:/im.test(e?.body ?? '');
-  return (now.done && !was?.done) || (built(now) && !built(was));
+  return (now.done && !was?.done) || now.builtLines.some((l) => !(was?.allBuiltLines ?? []).includes(l));
 }
 
 function main() {
@@ -117,7 +127,7 @@ function main() {
   // /sig:add of an open item, in a real run) is not a build, and sending it back buries its answer.
   // The note goes too: kept, a later prompt about other work would be checked against this item
   // (found by review). A later prompt that names the item leaves a new note.
-  if (note.base && !builtSince(root, note.base) && !finishedNow(note, recordsText(root))) {
+  if (note.base && !builtSince(root, note.base, Array.isArray(note.tips) ? note.tips : []) && !finishedNow(note, recordsText(root))) {
     if (!drafted(root, notePath(event.session_id, root))) rmSync(notePath(event.session_id, root), { force: true });
     return 0;
   }
@@ -135,7 +145,10 @@ function main() {
   const unshaped = Boolean(note.base && target && change.files.length && !(shape.files.length && shape.checks.length));
   const outside = shape.files.length ? outsideFiles(shape.files, change.files).filter((f) => !namesFile(message, f)) : [];
   const untested = !unshaped && change.files.length ? untestedChecks(shape.checks, change.files) : [];
-  if (r.ok && rules.length === 0 && !unshaped && outside.length === 0 && untested.length === 0) {
+  // The build crossed its own item off. Signal does that once the work is on the main branch.
+  const was = parseEntries(note.records ?? '').find((e) => e.level >= 3 && titleOf(e.heading).toLowerCase() === String(note.title).toLowerCase());
+  const struck = Boolean(target?.done && was && !was.done);
+  if (r.ok && rules.length === 0 && !unshaped && outside.length === 0 && untested.length === 0 && !struck) {
     rmSync(notePath(event.session_id, root), { force: true });
     return 0;
   }
@@ -144,9 +157,14 @@ function main() {
     parts.push(
       `Signal: your final message names ${r.limits.length} limit${r.limits.length === 1 ? '' : 's'} or follow-up${r.limits.length === 1 ? '' : 's'}, and none is filed as an open item:\n` +
         r.limits.slice(0, 12).map((l) => `- ${l}\n`).join('') +
-        (r.buried ? `They are written inside "${note.title}", which is now marked done; nobody reads a done item for open work, so they would be lost.\n` : '') +
+        (r.buried ? `They are written inside "${note.title}", which is now built and will be crossed off; nobody reads a finished item for open work, so they would be lost.\n` : '') +
         `File each one as its own open entry in .planning/BACKLOG.md (BUGS.md for a bug), or as bullets under one new open "${note.title} follow-ups" entry, and commit it. ` +
         `If a line above is not a real limit, say so in one line instead.\n`,
+    );
+  if (struck)
+    parts.push(
+      `Signal: you crossed off "${note.title}" in its heading. Signal crosses an item off itself, once its work is on the main branch. ` +
+        `Put the heading back to \`### ${note.title}\`, keep the \`Built:\` line under it, and commit.\n`,
     );
   if (unshaped && shape.drafted)
     parts.push(
