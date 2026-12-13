@@ -67,6 +67,13 @@ export function mainRef(root) {
   return { ref: null, why: 'this project has no remote and no main or master branch' };
 }
 
+/** Fetch the main branch `mainRef` named, never waiting on a password. Null when it worked or there is no remote; else why not. */
+export function fetchMain(root, main, seconds = FETCH_SECONDS) {
+  if (!main.remote) return null;
+  const f = git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${main.remote}:refs/remotes/origin/${main.remote}`], { timeout: seconds * 1000 });
+  return f.ok ? null : `could not fetch ${main.label} (${f.err.split('\n')[0] || 'no reason given'}), so the last fetched copy was used`;
+}
+
 /** The records files crossed off, and how each is read: BUGS.md as bugs (a classic `## ` bug is an item). */
 const FILES = ['BACKLOG.md', 'BUGS.md'];
 const read = (md, name) => parseEntries(md, { bugs: name === 'BUGS.md' });
@@ -205,10 +212,8 @@ export function crossOff(root, { fetch = true, commit = true, today = new Date()
   if (!main.ref) return anyBuilt ? { ...result, problem: `nothing was crossed off: ${main.why}` } : result;
   result.checked = main.label;
   const problems = [];
-  if (fetch && main.remote) {
-    const f = git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${main.remote}:refs/remotes/origin/${main.remote}`], { timeout: FETCH_SECONDS * 1000 });
-    if (!f.ok) problems.push(`could not fetch ${main.label} (${f.err.split('\n')[0] || 'no reason given'}), so the last fetched copy was used`);
-  }
+  const unfetched = fetch ? fetchMain(root, main) : null;
+  if (unfetched) problems.push(unfetched);
   const waiting = [];
   const written = [];
   for (const f of files) {

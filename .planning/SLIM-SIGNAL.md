@@ -239,9 +239,11 @@ picked through `/sig:build` on 2026-11-18; no item has closed with a `Built:` li
      `PROFILE.md` or `STATE.md`; a script fills in the facts from git (branch, last commit, uncommitted
      files, pushed or not); the agent fills in fixed fields (decided, approved and not approved, done,
      untested, next step) and a blank one is refused; the next session is shown it at the start, told if
-     the branch has moved or merged since, and it is cleared once picked up. *To test first:* whether a
-     hook can save the facts before Claude Code summarizes a long session. Comes after the sprint fixes
-     picked in `BACKLOG-REVIEW-2026-12-13.md`.
+     the branch has moved or merged since, and it is cleared once picked up. *Built
+     2026-12-13:* `plugin/tools/lib/checkpoint.js`, kept in the git folder, one per branch. Tested first, in
+     a real session: a hook that runs before Claude Code summarizes cannot know what was decided, but what
+     it prints becomes instructions for the summary, so `hooks/keep-in-summary.js` asks for the same fields.
+     Not built: a checkpoint that follows the person to another machine.
    - A codebase page generated from the code (the `/sig:init` scanners), not written freehand.
    - One "where we are" page in place of `/sig:status` and `/sig:resume`.
    - Backlog ranking (piece 8).

@@ -77,12 +77,13 @@
       "Raised once for /sig:sprint (+1 file, +2441 bytes): SLIM-SIGNAL.md step 4's first item, sizing several items in one sitting and building them unattended. It changes how long the agent runs on its own.",
       "Lowered 2026-12-11 when /sig:add was cut to a page (-20242 bytes, -1 ID). The classic capture text moved to plugin/references/add-classic.md, which only a work-store or inbox project reads; it still ships.",
       "Lowered 2026-12-11 when /sig:build stopped striking items itself (-41 bytes): items are crossed off by confirm-built.js once their work is on main.",
-      "Lowered 2026-12-12 when /sig:build learned to build bugs (-7 bytes): the page says a bug is built like an item, and is marked done once its work is on main."
+      "Lowered 2026-12-12 when /sig:build learned to build bugs (-7 bytes): the page says a bug is built like an item, and is marked done once its work is on main.",
+      "Raised once for /sig:checkpoint (+1 file, +885 bytes net, after cutting rationale from /sig:resume): archiving it left a session outside the six phases with no way to save its place (SLIM-SIGNAL.md step 4)."
     ],
     "dir": "plugin/commands",
-    "maxFiles": 22,
-    "maxBytes": 311539,
-    "maxHistoryIds": 74,
+    "maxFiles": 23,
+    "maxBytes": 312424,
+    "maxHistoryIds": 73,
     "historyIdPattern": "\\b(?:B[0-9]{1,3}|SIG-[0-9]+|D-[A-Z0-9][A-Za-z0-9.-]*)\\b"
   }
 }

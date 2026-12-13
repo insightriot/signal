@@ -10,6 +10,18 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ### What you can now do
 
+**`/sig:checkpoint` is back, rebuilt, and works in any git repository.** It saves where a session stands:
+decided, approved, not approved, done, untested, open questions, next step. Signal fills in the facts
+from git and refuses a field left blank, or anything that looks like a secret unless you say to keep it.
+The next session is shown it when it starts, with what has happened to the branch since (commits added,
+merged however it was merged, or gone), and it is put away once picked up. `/sig:resume` shows it too,
+with no `PROFILE.md` needed. It lives inside the git folder: one per branch, on this machine, never
+committed. The old command, archived on 2026-10-30, refreshed `STATE.md` and needed the six phases.
+
+**A long session's summary keeps what you approved.** When Claude Code is about to replace a conversation
+with a summary, Signal tells it to keep those same fields, with the facts from git. This happens by itself in a
+project with a `.planning/` folder.
+
 **`/sig:sprint` builds bugs too.** It sizes open bugs from `.planning/BUGS.md` beside backlog items, and
 its run command builds them the same way, in both shapes that file comes in. With no titles named it
 builds the sized backlog items first, then the sized bugs. Two items with the same title are refused,

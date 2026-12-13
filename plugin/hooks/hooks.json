@@ -33,6 +33,24 @@
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/warn-stale-plugin-binding.js\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/show-checkpoint.js\""
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/keep-in-summary.js\""
+          }
+        ]
       }
     ],
     "PreToolUse": [

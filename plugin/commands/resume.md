@@ -20,6 +20,10 @@ Authoritative references:
 
 ## Workflow
 
+### 0. A saved checkpoint comes first
+
+Run `node "${CLAUDE_PLUGIN_ROOT}/tools/lib/checkpoint.js" show`. If it prints a checkpoint, do what it says: tell the person where things stand, and once they agree, clear it and start on its next step. With no `.planning/PROFILE.md`, stop there; the rest of this page is for projects on the six phases.
+
 ### 1. Detect project state — same three branches as `/sig:status`
 
 Try `readProfile(baseDir)`. If it throws `ProfileSchemaError`:
@@ -81,9 +85,7 @@ Two pre-render checks routed through `tools/lib/state.js` + `tools/lib/resume.js
 
 1e. **STATE-vs-world drift** (M5.E16, FR3 / `D-M5E16-2`; extended by `M6.E2`) — call `runDriftChecks(baseDir, ALL_DRIFT_CHECKS)`, taking `runDriftChecks` from `tools/lib/state-drift.js` and **`ALL_DRIFT_CHECKS` from `tools/lib/published-facts.js`** (the composed registry — STATE drift plus the published-fact checks; passing no second argument runs only the STATE half), and pass the result to `renderResumeBriefing` as `stateDriftResult`. Read-only, offline, deterministic; fail-open (any failure → pass `null` and no line renders).
 
-**One line, category 3 only.** FR3 asked PLAN to decide **with a reason**, and both sides were real: the incident that opened M5.E16 happened *here*, at `/sig:resume`, which people run constantly — but this briefing is capped at 50 lines, and a briefing that buries its own signal is the same problem one level up.
-
-So only findings that **need a person** appear. Self-clearing findings are deliberately absent: spending briefing budget on something the reader cannot usefully act on is exactly how a detector earns the mute that makes it useless. The count of checks that **could not look** gets its own sentence — silence about blindness is the bug this Epic exists to fix, and on the real corpus it is not hypothetical (3 of 13 projects cannot be evaluated by the Epic-mode checks at all).
+**One line, category 3 only.** This briefing is capped at 50 lines, so only findings that **need a person** appear. Self-clearing findings are deliberately absent: spending briefing budget on something the reader cannot usefully act on is exactly how a detector earns the mute that makes it useless. The count of checks that **could not look** gets its own sentence — silence about blindness is the bug this Epic exists to fix, and on the real corpus it is not hypothetical (3 of 13 projects cannot be evaluated by the Epic-mode checks at all).
 
 Placed in the **advisory tier**, near the size banner: a STATE *content* contradiction makes the briefing's narrative suspect, but not its **parse**, so it never renders above the schema-drift banner.
 
@@ -254,12 +256,6 @@ per-unit profile; `/sig:escalate` downward).
 **Advisory, never a gate.** The right tier is a judgment call, and a project legitimately at FULL
 for everything must not be nagged into lying about its work. It says the thing once and stops.
 
-**Why a check and not a paragraph** (`B90`): per-unit tiering, de-escalation and `phases_skipped`
-have all existed for releases, and every doc that introduced them said the dial only turns up.
-Measured 2026-08-08 across 12 local projects — **7 ran FULL, exactly 1 had ever written a per-unit
-profile.** Writing the rule more carefully is the remedy that produced that number
-(`analysis/UNREACHED-MECHANISM-ANALYSIS.md`).
-
 Render it in the **advisory tier**, alongside the STATE-size and layout banners — never above the
 schema-drift or stale-binding banners, which cast doubt on the reading itself.
 
@@ -273,11 +269,7 @@ schema-drift or stale-binding banners, which cast doubt on the reading itself.
 
 ### Output contract (shaping failures — stated as recipes, `B38`)
 
-These are not prohibitions. A prohibition is the right form when the failure is *discipline* —
-knowing the rule and skipping it under pressure. It is the **wrong** form when the output merely
-comes out the wrong shape, where head-to-head wording tests measured the prohibition arm producing
-**more** of the unwanted content than a positive recipe, and worse than no guidance at all.
-So these say what the output IS. See `references/anti-rationalization-forms.md`.
+These say what the output IS. See `references/anti-rationalization-forms.md`.
 
 - **Load the current phase's artifact, plus `PROJECT.md` and `CONTEXT.md`.** That set is what re-anchors a reader; anything more spends context they need for the work.
 - **The Vision renders in three sentences or fewer, and decisions as their first five bullets.** The briefing is for re-anchoring, not re-reading.

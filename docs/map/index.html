@@ -816,7 +816,13 @@ const COMMANDS = [
       },
       {
         name: '/sig:resume',
-        summary: "Re-orient after a break: reads PROFILE.md + STATE.md + the current phase's artifact, prints a recap, checks for origin drift, and asks before continuing.",
+        summary: "Re-orient after a break: reads PROFILE.md + STATE.md + the current phase's artifact, prints a recap, checks for origin drift, and asks before continuing. A saved /sig:checkpoint comes first, and needs none of those files.",
+        flags: [],
+      },
+      {
+        name: '/sig:checkpoint',
+        tags: ['not phase-gated'],
+        summary: 'Save where a session stands: what was decided, approved and not approved, done, untested, and the next step, with the facts from git. Works in any git repository. The next session is shown it when it starts, told whether the branch has moved or been merged since, and it is put away once picked up. Kept inside the git folder on this machine.',
         flags: [],
       },
       {

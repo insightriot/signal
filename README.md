@@ -115,6 +115,14 @@ The agent shows you the open problems it found, proposes sizes, and waits for yo
 
 At the end it prints each item as built or stopped, with its time, cost and commit.
 
+## Save your place
+
+`/sig:checkpoint` saves where a session stands, in any git repository: what was decided, what you approved and did not approve, what is done, what is untested, and the next step. Signal adds the facts from git: the branch, the last commit, uncommitted files, whether it is pushed. A field left blank is refused, and so is anything that looks like a secret unless you say to keep it.
+
+The next session is shown it when it starts, with what has happened to the branch since: commits added, merged, or gone. When you carry on with it, it is put away. `/sig:resume` shows it at any time. It is kept inside the repository's git folder on your machine, one per branch, and is never committed or pushed.
+
+When Claude Code is about to replace a long conversation with a summary, Signal asks the summary to keep those same fields. That needs no command; it happens in any project with a `.planning/` folder.
+
 ## Records
 
 Plain `.md` files in `.planning/`, kept in git:
@@ -138,7 +146,7 @@ These still ship because a project in production runs on them. They get crash fi
 | `/sig:discuss`, `/sig:plan`, `/sig:execute`, `/sig:verify`, `/sig:review`, `/sig:ship` | The six-phase workflow. `/sig:plan` first drains the captured-ideas inbox (`ISSUES-INBOX.md`, or the older `FUTURE-IDEAS.md`) |
 | `/sig:new-project`, `/sig:init` | Start a phase-workflow project, new or on an existing codebase |
 | `/sig:drive` | Run the phases without stopping at every gate |
-| `/sig:status`, `/sig:resume` | Where a phase-workflow project stands |
+| `/sig:status`, `/sig:resume` | Where a phase-workflow project stands (`/sig:resume` also picks up a checkpoint, in any project) |
 | `/sig:advise` | Propose priorities from a project's `.planning/` docs |
 | `/sig:item` | The JSON work-item store |
 | `/sig:docs-migrate`, `/sig:docs-index`, `/sig:docs-sweep`, `/sig:docs-archive` | Maintain a phase-workflow project's `.planning/` docs |
@@ -147,10 +155,10 @@ Each command's own file in [`plugin/commands/`](plugin/commands/) describes it i
 
 ## Privacy & telemetry
 
-Signal has **no analytics, no telemetry, no usage pings, and no remote logging**. All state lives in `.planning/` in your repo. It is a tool for driving AI models, so your code and docs go to the models its features use; that is what it is for. Beyond Claude Code's own calls to Anthropic's API, the network calls it makes are:
+Signal has **no analytics, no telemetry, no usage pings, and no remote logging**. All state lives in `.planning/` in your repo, and checkpoints in its git folder. It is a tool for driving AI models, so your code and docs go to the models its features use; that is what it is for. Beyond Claude Code's own calls to Anthropic's API, the network calls it makes are:
 
 1. **Version check:** `/sig:status` queries the public GitHub API for Signal's latest release tag, so it can tell you when an update is available. The result is cached about 24 hours and fails silently when offline. Nothing but the request itself is sent.
-2. **Origin-drift check:** `/sig:resume` and `/sig:status` run a bounded, read-only `git fetch` against **your own** git remote, to warn when work was pushed that your `STATE.md` doesn't reflect yet. No data goes to Signal or any third party; it is non-interactive and is skipped when offline, on an auth prompt or on a timeout.
+2. **Origin-drift check:** `/sig:resume` and `/sig:status` run a bounded, read-only `git fetch` against **your own** git remote, to warn when work was pushed that your `STATE.md` doesn't reflect yet, and (`/sig:resume`) to see whether a checkpoint's work was merged. No data goes to Signal or any third party; it is non-interactive and is skipped when offline, on an auth prompt or on a timeout.
 3. **Crossing off built items:** `/sig:build` and a sprint run a bounded, read-only `git fetch` of **your own** remote's main branch, to cross off backlog items and bugs whose work has been merged there. No data goes to Signal or any third party; it is non-interactive, and on a failure it uses the copy last fetched.
 4. **Jev (optional, off unless you set a key)** — with `TYPESAFE_API_KEY` set — in your environment or in the project's `.env` (used only when git confirms the file is ignored: a cloned repository's committed key is its author's, not yours. A copy with no git at all — a ZIP download — is not protected by this check) — `/sig:resume` and `/sig:ship` ask TypeSafe's Jev model whether paragraphs of your `STATE.md` contradict the project's current facts (phase, current Epic, in-flight work, version), and `/sig:ship` also asks, for each open bug a released changelog section mentions, whether that section says it was fixed. It sends each paragraph with those facts, and each such changelog section, to `api.typesafe.ai`. Get a key from [TypeSafe](https://typesafe.ai); no key, no call. What it is and is not: **advice only** — it never blocks a ship; it reads **`STATE.md`, and `BUGS.md` against `CHANGELOG.md`, only**; it judges only against the facts Signal derives (it cannot know what you did not record, and dates and counts are compared by code, not by the model); and it is a model's judgment, so **results can vary between runs**. `/sig:docs-sweep` never calls it.
 
