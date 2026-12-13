@@ -477,6 +477,58 @@ Gone.
   });
 });
 
+describe('what one item does to the next', () => {
+  it('skips an item an earlier session built or reworded, and one named twice', () => {
+    let r = sprint('both');
+    expect(r.said).toMatch(/Skipped "Beta": it was built with an earlier item/);
+    expect(calls()).toHaveLength(1);
+    git('switch', '-q', 'main');
+    r = sprint('reword');
+    expect(r.ok).toBe(true);
+    expect(r.said).toMatch(/Skipped "Beta": it is no longer in BACKLOG\.md under that title/);
+    git('switch', '-q', 'main');
+    sprint('build', { titles: ['Alpha', 'alpha'] });
+    expect(calls()).toHaveLength(1);
+  }, 20000);
+
+  const hookThat = (script) => {
+    const p = join(root, '.git', 'hooks', 'commit-msg');
+    mkdirSync(join(root, '.git', 'hooks'), { recursive: true });
+    writeFileSync(p, `#!/bin/sh\n${script}\n`);
+    chmodSync(p, 0o755);
+  };
+  it('a commit hook that refuses the Stopped: commit costs the next item nothing', () => {
+    hookThat('! grep -q "^Sprint: stop" "$1"');
+    const r = sprint('nodone,build', { retries: 0 });
+    expect(r.text).toMatch(/STOPPED Alpha[\s\S]*BUILT {3}Beta/);
+    expect(backlog()).toMatch(/^Stopped: /m);
+    expect(git('log', '--format=%s').stdout).toMatch(/^Sprint: stop "Alpha"$/m); // its own commit, not swept into Beta's
+    expect(git('status', '--porcelain').stdout).toBe('');
+  });
+
+  it('refuses when git does not track the records: an attempt could not be undone', () => {
+    git('rm', '-q', '-r', '--cached', '.planning');
+    writeFileSync(join(root, '.gitignore'), '.env\n.planning/\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'ignore records');
+    const r = sprint('build');
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/\.planning\/BACKLOG\.md is not in git/);
+    expect(calls()).toEqual([]);
+  });
+
+  it('takes a title as the heading has it, and an item reopened after a stop', () => {
+    const md = BACKLOG.replace('### Alpha', '### #12 — Rename `user_id` column · **hygiene**');
+    expect(chooseItems(md, ['Rename `user_id` column', '#12 — Rename `user_id` column · **hygiene**']).skipped).toEqual([]);
+    const stopped = addLineToItem(BACKLOG, 'Alpha', 'Stopped: 2026-01-01. Half done.');
+    expect(chooseItems(addLineToItem(stopped, 'Alpha', 'Reopened: 2026-01-02. The rest.'), []).items.map((e) => e.title)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('keeps the line endings of a file with CRLF', () => {
+    expect(addLineToItem(BACKLOG.replaceAll('\n', '\r\n'), 'Alpha', 'Stopped: here.')).not.toMatch(/[^\r]\n/);
+  });
+});
+
 describe('/sig:sprint (the sizing session)', () => {
   it('runs start-build.js with no session id, so the end-of-build check does not fire in a session that builds nothing', () => {
     // A real sizing run (2026-12-08) was sent back over its own hand-over message, which buried the run command.

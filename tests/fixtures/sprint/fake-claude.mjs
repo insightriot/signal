@@ -72,6 +72,16 @@ else if (action === 'testrun') {
   git('commit', '-q', '-m', `Build ${title}`);
   appendFileSync(join(dir, 'hook.jsonl'), JSON.stringify({ before, after }) + '\n');
 }
+else if (action === 'both') {
+  // Builds its item and Beta with it, as the before-build text allows.
+  build();
+  writeFileSync(backlog, readFileSync(backlog, 'utf8').replace('### Beta\n', '### Beta\nBuilt: with Alpha.\n'));
+  commit(`Build ${title} and Beta`);
+} else if (action === 'reword') {
+  build();
+  writeFileSync(backlog, readFileSync(backlog, 'utf8').replace('### Beta\n', '### Beta, reworded\n'));
+  commit(`Build ${title}`);
+}
 else if (action === 'strike') (build(true), commit(`Build ${title}`));
 else if (action === 'broken') (build(), writeFileSync('broken', 'x\n'), commit(`Build ${title} (broken)`), (message = 'Built it. It touches `broken` too.'));
 else if (action === 'dirty') {

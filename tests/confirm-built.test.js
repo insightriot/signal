@@ -393,7 +393,7 @@ describe('an item that ends in Stopped: although its work is on main', () => {
       const head = git('rev-parse', 'HEAD');
       const r = crossOff(dir, {});
       expect(r).toMatchObject({ crossed: [], waiting: [], problem: null, stopped: [{ label: CSV, line: STOP }] });
-      expect(report(r)).toMatch(/1 open item ends in a `Stopped:` line, and work on it has since reached origin\/main:\n- Export reports as CSV files \(BACKLOG\.md line 5\): Stopped: 2026-12-01/);
+      expect(report(r)).toMatch(/1 open item ends in a `Stopped:` line, and work on it seems to have reached origin\/main:\n- Export reports as CSV files \(BACKLOG\.md line 5\): Stopped: 2026-12-01/);
       expect(report(r)).toMatch(/Nothing was changed\. Tell the person[\s\S]*add a `Built:` line[\s\S]*add a dated `Reopened:` line/);
       expect(backlog()).toBe(before);
       expect(git('rev-parse', 'HEAD')).toBe(head);
@@ -428,6 +428,15 @@ describe('an item that ends in Stopped: although its work is on main', () => {
     stopOnBranch({ code: 'header.js' });
     mergeOnRemote('merge');
     expect(told()).toEqual([]);
+  });
+
+  it('after a rebase, is not misled by another item picked at the same size later', () => {
+    stopOnBranch();
+    write(backlog().replace('A header on every report.\n', 'A header on every report.\n\nPicked: As asked\n'));
+    git('add', '-A');
+    git('commit', '-q', '--amend', '--no-edit'); // the other pick comes after the code, with the stop
+    mergeOnRemote('rebase');
+    expect(told()).toEqual([CSV]);
   });
 
   it('says nothing for a rebase that brought only the records', () => {

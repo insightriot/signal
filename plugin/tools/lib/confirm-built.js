@@ -31,7 +31,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { findRecordsRoot } from '../../hooks/records-root.js';
@@ -137,6 +137,7 @@ const NOTHING_KEPT_RE = /\bNothing from them was kept\b/;
  * item's `Files:` list covers, or, for an item with no list, any file outside `.planning/`. A rebase
  * merge has no such commit, since the line's own commit may hold only the records; there, the commits
  * from the item's `Picked:` line (or its `Files:` line) up to the `Stopped:` one are read the same way.
+ * Told wrongly after such a rebase when someone else's commit in that range changed a listed file.
  * Not seen: a `Stopped:` line reworded on main later, and rebased work on an item with no `Files:` list.
  */
 function workCameWith(root, ref, rel, entry) {
@@ -151,8 +152,19 @@ function workCameWith(root, ref, rel, entry) {
   if (!files.length || git(root, ['rev-parse', '--verify', '-q', `${carrier}^2`]).ok) return false;
   const lines = entry.body.split('\n');
   const start = lines.findLast((l) => /^\s*(?:[-*]\s+)?\**Picked\b/i.test(l)) ?? lines.findLast((l) => /^\s*(?:[-*]\s+)?\**Files\b/i.test(l));
-  const from = start && git(root, ['log', '-1', '--format=%H', `-S${start.trim()}`, carrier, '--', rel]).out;
+  const from = start && addedIn(root, carrier, rel, entry, start.trim());
   return Boolean(from) && covered(paths(git(root, ['log', '--format=', '--name-only', `${from}..${carrier}`, ...code])));
+}
+
+/** The commit that added `line` to this entry: many items say `Picked: As asked`, so it is read in the entry's own text. */
+function addedIn(root, carrier, rel, entry, line) {
+  let from = null;
+  for (const sha of git(root, ['log', '-100', '--format=%H', carrier, '--', rel]).out.split('\n').filter(Boolean)) {
+    const then = read(git(root, ['show', `${sha}:./${rel}`]).out, basename(rel)).find((e) => e.item && norm(e.title) === norm(entry.title));
+    if (!then?.body.split('\n').some((l) => l.trim() === line)) break;
+    from = sha;
+  }
+  return from;
 }
 
 /**
@@ -281,7 +293,7 @@ export function report(r) {
   if (r.stopped?.length) {
     const one = r.stopped.length === 1;
     out.push(
-      `Signal: ${r.stopped.length} open item${one ? ' ends' : 's end'} in a \`Stopped:\` line, and work on ${one ? 'it' : 'them'} has since reached ${r.checked}:\n` +
+      `Signal: ${r.stopped.length} open item${one ? ' ends' : 's end'} in a \`Stopped:\` line, and work on ${one ? 'it' : 'them'} seems to have reached ${r.checked}:\n` +
         r.stopped.map((s) => `- ${s.label} (${s.at}): ${s.line.length > 200 ? s.line.slice(0, 199).trimEnd() + '…' : s.line}\n`).join('') +
         `Nothing was changed. Tell the person and ask whether ${one ? 'it is' : 'each is'} finished. If it is, add a \`Built:\` line under it saying what was built; ` +
         'it is crossed off once that line is on the main branch. If it is not, add a dated `Reopened:` line saying what is left, and Signal stops pointing it out.\n',

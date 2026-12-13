@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { findRecordsRoot, notePath, readOr, recordsText, startBuild } from '../../hooks/records-root.js';
 import { crossOff, report } from './confirm-built.js';
 import { gitEnv } from './git-env.js';
-import { BUGS_MARK, parseEntries, recordEntries, shapeOf, STOPPED_LINE_RE } from './open-items.js';
+import { BUGS_MARK, parseEntries, recordEntries, shapeOf, STOPPED_LINE_RE, titleOf } from './open-items.js';
 import { RECORD_PATH, resolveTestCommand } from './test-run.js';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -70,7 +70,8 @@ function dirtyFiles(root) {
   return (r.stdout ?? '').split('\n').filter(Boolean);
 }
 const head = (root) => git(root, 'rev-parse', '--verify', '-q', 'HEAD').out || null;
-const sameTitle = (e, title) => e.title.toLowerCase() === title.toLowerCase();
+/** `title` may be the whole heading as the file has it (backticks, `#12 — `, a ` · ` tag): `titleOf` reads both the same. */
+const sameTitle = (e, title) => e.title.toLowerCase() === titleOf(title).toLowerCase();
 /** The item titled `title` in `file`, from the records text (`recordsText`: BACKLOG.md, then BUGS.md). */
 const findEntry = (text, title, file) => recordEntries(text).find((e) => e.item && e.file === file && sameTitle(e, title));
 /** The records text as it stood at `commit`. */
@@ -101,7 +102,7 @@ export function readLog(root) {
 /**
  * The items to build, in order, from the records text (`recordsText`; BACKLOG.md's text alone works
  * too). Named titles are taken as given (an exact title, any case); with none named, every open item
- * or bug with a `Picked:` line and no `Stopped:` line, the backlog first, each file in its own order.
+ * or bug with a `Picked:` line that does not end in a `Stopped:` line, the backlog first, each file in its own order.
  * Two items with one title are refused: `/sig:build` could not tell which one its session is for.
  * @returns {{items: object[], skipped: string[]}}
  */
@@ -128,7 +129,7 @@ export function chooseItems(records, titles, finished = new Set()) {
     if (e.done) skipped.push(`"${e.title}": already done`);
     else if (e.built) skipped.push(`"${e.title}": already built, and crossed off once that work is on the main branch`);
     else if (finished.has(key)) skipped.push(`"${e.title}": this sprint already ran it`);
-    else if (!titles.length && STOPPED_LINE_RE.test(e.body)) skipped.push(`"${e.title}": stopped earlier (name it to run it again)`);
+    else if (!titles.length && e.stoppedLine) skipped.push(`"${e.title}": stopped earlier (name it to run it again)`);
     else if (twin) skipped.push(`"${e.title}" (${e.file} line ${e.line}): ${twin.file} line ${twin.line} has the same title; reword one so the two differ`);
     else if (!shapeOf(e.body).picked) skipped.push(`"${e.title}": no \`Picked:\` line, so it is not sized yet (run /sig:sprint or /sig:build on it first)`);
     else items.push(e);
@@ -150,7 +151,7 @@ export function addLineToItem(md, title, line, { bugs = false } = {}) {
   if (i < 0) return null;
   let end = i + 1 < entries.length ? entries[i + 1].line - 1 : lines.length;
   while (end > entries[i].line && /^\s*(?:-{3,}\s*)?$/.test(lines[end - 1])) end--;
-  lines.splice(end, 0, line);
+  lines.splice(end, 0, md.includes('\r\n') ? `${line}\r` : line);
   return lines.join('\n');
 }
 
@@ -291,9 +292,14 @@ function buildItem(cfg, root, entry, n, total, say) {
     const md = addLineToItem(readOr(path), title, `Stopped: ${date}, by the sprint after ${record.attempts} attempt${record.attempts === 1 ? '' : 's'}. Nothing from them was kept. The last one failed because ${why}`, { bugs: file === 'BUGS.md' });
     if (md) {
       writeFileSync(path, md);
-      git(root, 'add', '--', path);
-      git(root, 'commit', '-q', '-m', `Sprint: stop "${title}"`);
-      record.commit = head(root).slice(0, 7);
+      // Signal's own record of its own file: the project's commit hooks and signing are not for it.
+      const c = git(root, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Sprint: stop "${title}"`, '--', path);
+      if (c.ok) record.commit = head(root).slice(0, 7);
+      else {
+        // Left there, it would count as the next item's uncommitted change, and cost it its work.
+        undo(root, base, cfg.branch);
+        record.warning = `its \`Stopped:\` line could not be committed, so it was not written (${c.err.split('\n')[0] || 'no reason given'})`;
+      }
     }
   }
   rmSync(join(dir, 'current.json'), { force: true });
@@ -387,6 +393,9 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
     if (branchNow.startsWith('sprint/') && finished.size) return { ok: true, text: summary(root, branchNow) };
     return { ok: false, text: 'No item to build: none is open with a `Picked:` line. Size them first with /sig:sprint.' };
   }
+  // A failed attempt is undone with git, which cannot undo a file it does not track.
+  const untracked = [...new Set(items.map((e) => join('.planning', e.file)))].filter((f) => !git(root, 'ls-files', '--error-unmatch', '--', f).ok);
+  if (untracked.length) return { ok: false, text: `${untracked.join(' and ')} is not in git (ignored, perhaps), so a failed attempt could not be undone. Add it to git and commit it, then run this again.` };
   const run = items.slice(0, cfg.maxItems);
   if (items.length > run.length) say(`Building the first ${run.length} of ${items.length} items (--max-items ${cfg.maxItems}).`);
 
@@ -415,7 +424,13 @@ export function runSprint(cwd, opts = {}, say = () => {}) {
   if (crossed) say(crossed.trimEnd());
 
   for (const [i, e] of run.entries()) {
-    const r = buildItem(cfg, root, e, i + 1, run.length, say);
+    // An earlier item's session may have built this one too, or reworded it.
+    const now = findEntry(recordsText(root), e.title, e.file);
+    if (!now || now.done || now.built) {
+      say(`Skipped "${e.title}": ${now ? 'it was built with an earlier item of this sprint' : `it is no longer in ${e.file} under that title`}`);
+      continue;
+    }
+    const r = buildItem(cfg, root, now, i + 1, run.length, say);
     if (r.outcome === 'halted') return { ok: false, text: `${summary(root, cfg.branch)}\n\nThe sprint stopped at "${r.title}": ${r.reason}.` };
   }
   return { ok: true, text: summary(root, cfg.branch) };

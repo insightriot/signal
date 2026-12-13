@@ -28,6 +28,11 @@ has no `Files:` list.
 - `/sig:sprint` refused to start, and would have thrown away a good attempt, because of Signal's own
   `.planning/TEST-RUN.json`. A project in the middle of `/sig:execute` always has that file. It no longer
   counts as an uncommitted change.
+- A sprint no longer runs an item that an earlier item's session already built, or crashes when one was
+  reworded. A commit hook that refuses its `Stopped:` commit no longer costs the next item its work. It
+  refuses to start when git does not track the records file, since a failed attempt could not be undone.
+- A sprint takes a title exactly as the heading has it (backticks, underscores, a ` · ` tag), and picks up
+  an item again once it has a `Reopened:` line after `Stopped:`.
 - A sprint took an item's result from the first item with the same title in the file, which could be
   an older, finished one.
 
