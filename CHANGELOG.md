@@ -6,7 +6,7 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
-## [Unreleased]
+## [0.1.62] — 2026-12-13 — /sig:checkpoint saves your place, and sprints build bugs
 
 ### What you can now do
 
