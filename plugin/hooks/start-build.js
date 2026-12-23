@@ -5,14 +5,19 @@
 //
 // When nothing matches it says so, with the closest entries if any, so the agent can file the item
 // and run this again. Exit code is always 0; what to do next is in the output.
+//
+// `--split <title>` is the other use, right after a size with a `Slices:` line is picked: it says how to
+// file the slices, then checks that every check of that size is in one (`splitState`). It only reads:
+// nothing is crossed off and no note is left. Exit code 1 until the split is right.
 
 import { join } from 'node:path';
 
 import { crossOff, report } from '../tools/lib/confirm-built.js';
-import { matchItem, parseEntries } from '../tools/lib/open-items.js';
-import { findRecordsRoot, readOr, startBuild } from './records-root.js';
+import { matchItem, parseEntries, splitObjections, splitState } from '../tools/lib/open-items.js';
+import { findRecordsRoot, readOr, recordsText, startBuild } from './records-root.js';
 
-const request = process.argv.slice(2).join(' ').trim();
+const splitting = process.argv[2] === '--split';
+const request = process.argv.slice(splitting ? 3 : 2).join(' ').trim();
 const root = findRecordsRoot(process.cwd());
 if (!root) {
   process.stdout.write('Signal: no .planning/BACKLOG.md in this project (or not in a git repository). Create one with a `# Backlog` heading and at least one `## ` section, file the item under it as `### <title>`, commit, and run this again.\n');
@@ -21,6 +26,28 @@ if (!root) {
 if (!request) {
   process.stdout.write('Signal: no item named. Ask the person which backlog item to build.\n');
   process.exit(0);
+}
+if (splitting) {
+  const s = splitState(recordsText(root), request);
+  const wrong = s?.split ? splitObjections(s) : '';
+  const say = (text, code) => {
+    process.stdout.write(`Signal: ${text}\n`);
+    process.exit(code);
+  };
+  if (!s) say(`no item titled "${request}" in .planning/BACKLOG.md or BUGS.md. Use its full title; splitting an item does not change it.`, 1);
+  if (!s.picked) say(`"${request}" has no size picked yet. Add its \`Picked:\` line, then run this again.`, 1);
+  if (!s.split) say(`"${request}" has nothing to split: the size picked has no \`Slices:\` line.`, 0);
+  if (!wrong)
+    say(`"${request}" is split right: all ${s.total} checks of "${s.size}" are in a slice. Later slices: ${s.later.map((t) => `"${t}"`).join(', ') || 'none'}. Commit it. Only slice 1, this item, is built now.`, 0);
+  say(
+    (s.later.length ? `the split of "${request}" is not right yet. ${wrong}` : `"${request}" is to be split, and no later slice is filed yet.\n`) +
+      'How to file the slices:\n' +
+      '- This item becomes slice 1. Keep its title and `Sizes:` as they are, add ` · slice 1 of <how many>` to the end of its heading, and under `Picked:` put only slice 1\'s `Files:` and `Checks:`.\n' +
+      `- File each later slice right after this item, in order, as its own open item: a title saying what it adds, a line \`Slice of: ${request}\`, the outcome in a sentence or two, and its \`Checks:\` as bullets. It gets no \`Picked:\` or \`Files:\`: it is sized with the person when they reach it.\n` +
+      '- Copy every check of the picked size, word for word, into the slice whose work must pass it.\n' +
+      'Then run this again. When it passes, commit, and build only slice 1.',
+    1,
+  );
 }
 // Cross off what is now on the main branch first, so the note the end-of-build check reads starts
 // after that commit. A sprint does this once itself and sets SIGNAL_SPRINT, so its sessions don't.

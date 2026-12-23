@@ -26,8 +26,8 @@ CLAUDE_CODE_SESSION_ID= node "${CLAUDE_PLUGIN_ROOT}/hooks/start-build.js" "<full
 
 Do what it prints for sizing: decide each open problem it shows, and write the sizes into the item.
 Edit no code. When every item has its sizes, commit, then ask the person to pick a size for each,
-in one message, and stop. When they answer, add each `Picked:` line with that size's `Files:` and
-`Checks:` under it, as start-build.js describes, and commit.
+in one message, and stop. When they answer, add each `Picked:` line and what goes
+under it as start-build.js describes (`Slices:` too), and commit.
 
 ## 3. Hand over the run
 

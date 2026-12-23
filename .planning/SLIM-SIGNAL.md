@@ -82,6 +82,10 @@ keeping the roadmap ranked by what matters.
    Run 18: no size gives a time (1x / 2x / 5x and 1x / 1.8x / 4x, in the order of their work). Fails two
    lines: F2 time 18.5 min (bar 18) and F3 records 4 (floor 5). F3 narrowed F1's rule again, said after
    the end check, with no check on it.
+   **Slices built 2026-12-23, unmeasured**: a size too big for one session lists its slices, the thinnest
+   version that works end to end first. After the pick, `start-build.js --split` says how to file them and
+   names any check of that size that is in none; the end check does the same. If a trial shows the wording
+   makes no difference, it comes out.
 2. **Before a build: show the open problems.** Code, not an instruction to go and look: before the
    agent starts, it is handed the open items (bugs, follow-ups, limits) that touch the files listed
    in the item, and must fix each one or say why it is leaving it.
