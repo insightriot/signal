@@ -25,6 +25,10 @@
 // has no `Files:` and `Checks:`, it asks for them; and each check must name a test file the build changed,
 // or say it is not testable by code (run 12: a check can be written and never tested).
 //
+// When the item was split into slices, every check of the size picked must be in one of them
+// (`splitState`). `start-build.js --split` checks this when they are filed; a sprint sizes its items with
+// this hook off, so a check lost there is caught here, when slice 1 is built.
+//
 // With sizes drafted and none picked, a turn that changed no code is the agent asking the person to
 // pick: it passes and the note is kept for the reply; one that changed code is sent back.
 //
@@ -35,7 +39,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
-import { checkFiled, findRecord, namesFile, outsideFiles, shapeOf, untestedChecks } from '../tools/lib/open-items.js';
+import { checkFiled, findRecord, namesFile, outsideFiles, shapeOf, SLICE_TAG_RE, splitObjections, splitState, untestedChecks } from '../tools/lib/open-items.js';
 import { gitEnv } from '../tools/lib/git-env.js';
 import { changeSince, findRecordsRoot, notePath, recordsText, rulesAtBase } from './records-root.js';
 
@@ -149,7 +153,8 @@ function main() {
   // The build crossed its own item off. Signal does that once the work is on the main branch.
   const was = findRecord(note.records ?? '', note.title, note.file);
   const struck = Boolean(target?.done && was && !was.done);
-  if (r.ok && rules.length === 0 && !unshaped && outside.length === 0 && untested.length === 0 && !struck) {
+  const split = splitObjections(splitState(after, note.title, note.file) ?? {});
+  if (r.ok && rules.length === 0 && !unshaped && outside.length === 0 && untested.length === 0 && !struck && !split) {
     rmSync(notePath(event.session_id, root), { force: true });
     return 0;
   }
@@ -168,7 +173,7 @@ function main() {
         ? `Signal: you marked "${note.title}" finished in its \`**Status:**\` line. Signal does that itself, once the work is on the main branch. ` +
             `Put the line back to \`**Status:** ${was.status.text}\`, keep the \`Built:\` line under the bug, and commit.\n`
         : `Signal: you crossed off "${note.title}" in its heading. Signal crosses an item off itself, once its work is on the main branch. ` +
-            `Put the heading back to \`${'#'.repeat(was.level)} ${was.heading}\`, keep the \`Built:\` line under it, and commit.\n`,
+            `Put the heading back to \`${'#'.repeat(was.level)} ${was.heading}${SLICE_TAG_RE.test(was.heading) ? '' : (target.heading.match(SLICE_TAG_RE)?.[0] ?? '')}\`, keep the \`Built:\` line under it, and commit.\n`,
     );
   if (unshaped && shape.drafted)
     parts.push(
@@ -180,6 +185,7 @@ function main() {
       `Signal: "${note.title}" still has no \`Files:\` list and \`Checks:\` bullets in .planning/${file}. Write them in as they stand for what you built, ` +
         `and say in your final message that they were written after the build.\n`,
     );
+  if (split) parts.push(`Signal: "${note.title}" was split into slices, and the split is not right yet. ${split}Fix it in .planning/${file} and commit.\n`);
   if (outside.length)
     parts.push(
       `Signal: your change touches ${outside.length} file${outside.length === 1 ? '' : 's'} outside the item's \`Files:\` list, and your final message does not name ${outside.length === 1 ? 'it' : 'them'}:\n` +

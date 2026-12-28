@@ -6,6 +6,22 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.63] — 2026-12-28 — Work too big for one session is split into slices
+
+### What you can now do
+
+**An item too big for one session is split into slices you can use.** While sizing, `/sig:build` and
+`/sig:sprint` say which size won't fit in one session and list its slices: first the thinnest version that
+works end to end, then ones that extend it. Once you pick that size, the item becomes slice 1 (its heading
+says `slice 1 of 3`, also once it is crossed off) and each later slice is filed as its own open item, sized
+with you when you reach it; a sprint skips it until then. A script names any check of the size you picked
+that is in no slice, when the slices are filed and again when slice 1 is built. An item that fits is built
+as before. In one trial, on one item, the sliced build had fewer serious defects than the same work done in
+one session and cost a third more. The size called too big did fit in one session there, so that call can be
+wrong. How often a size is too big has not been measured.
+
+---
+
 ## [0.1.62] — 2026-12-13 — /sig:checkpoint saves your place, and sprints build bugs
 
 ### What you can now do

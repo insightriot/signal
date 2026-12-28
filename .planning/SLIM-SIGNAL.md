@@ -82,6 +82,16 @@ keeping the roadmap ranked by what matters.
    Run 18: no size gives a time (1x / 2x / 5x and 1x / 1.8x / 4x, in the order of their work). Fails two
    lines: F2 time 18.5 min (bar 18) and F3 records 4 (floor 5). F3 narrowed F1's rule again, said after
    the end check, with no check on it.
+   **Slices built 2026-12-23, tried once 2026-12-24**: a size too big for one session lists its slices, the thinnest
+   version that works end to end first. After the pick, `start-build.js --split` says how to file them and
+   names any check of that size that is in none; the end check does the same.
+   Trial: one item from the test project at its largest size, built once in one session and once in three
+   slices, from the same 22 checks. Two reviewers, not told which was which, found 1 and 2 serious defects
+   in the sliced build and 3 each in the other, with as many checks met or more. It cost 1.33x ($18.09
+   against $13.56) and took 48 minutes against 31. No check was lost. "Too big for one session" was wrong:
+   one session finished the whole job. One item, one run each, reviewers on the builder's own model: weak
+   evidence. The sizing recommended a smaller size that needed no slices, so a split may be rare. Kept; if
+   it never comes up in real use, or doesn't help there, it comes out.
 2. **Before a build: show the open problems.** Code, not an instruction to go and look: before the
    agent starts, it is handed the open items (bugs, follow-ups, limits) that touch the files listed
    in the item, and must fix each one or say why it is leaving it.
