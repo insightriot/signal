@@ -6,7 +6,7 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
-## [Unreleased]
+## [0.1.63] — 2026-12-28 — Work too big for one session is split into slices
 
 ### What you can now do
 
