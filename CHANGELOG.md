@@ -16,7 +16,9 @@ works end to end, then ones that extend it. Once you pick that size, the item be
 says `slice 1 of 3`, also once it is crossed off) and each later slice is filed as its own open item, sized
 with you when you reach it; a sprint skips it until then. A script names any check of the size you picked
 that is in no slice, when the slices are filed and again when slice 1 is built. An item that fits is built
-as before. How often a size is too big, and how well agents split one, has not been measured.
+as before. In one trial, on one item, the sliced build had fewer serious defects than the same work done in
+one session and cost a third more. The size called too big did fit in one session there, so that call can be
+wrong. How often a size is too big has not been measured.
 
 ---
 
