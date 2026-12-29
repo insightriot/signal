@@ -153,8 +153,10 @@ describe('M5.E16 S5.t3 — no hook gains write capability (AC5.3)', () => {
     const TEMP_ONLY = { 'keep-executing.js': /writeFileSync\(guardPath,/ };
     // The slim checks (show-open-items.js, check-limits-filed.js) share one note per session, also in
     // the system temp folder, written and removed only through `notePath`.
-    const NOTE_ONLY = /\b(?:writeFileSync|rmSync)\(notePath\(/g;
+    // So is the mark that a session is on /sig:build work, through `markPath`.
+    const NOTE_ONLY = /\b(?:writeFileSync|rmSync)\((?:notePath|markPath)\(/g;
     expect(await readFile(join(hooksDir, 'records-root.js'), 'utf-8')).toMatch(/export const notePath = \(sessionId, root\) =>\s*join\(tmpdir\(\),/);
+    expect(await readFile(join(hooksDir, 'records-root.js'), 'utf-8')).toMatch(/export const markPath = \(sessionId\) =>\s*join\(tmpdir\(\),/);
     for (const file of files) {
       let src = (await readFile(join(hooksDir, file), 'utf-8')).replace(NOTE_ONLY, '');
       if (TEMP_ONLY[file]) {

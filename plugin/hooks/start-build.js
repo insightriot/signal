@@ -14,10 +14,12 @@ import { join } from 'node:path';
 
 import { crossOff, report } from '../tools/lib/confirm-built.js';
 import { matchItem, parseEntries, splitObjections, splitState } from '../tools/lib/open-items.js';
-import { findRecordsRoot, readOr, recordsText, startBuild } from './records-root.js';
+import { findRecordsRoot, markBuildSession, readOr, recordsText, startBuild } from './records-root.js';
 
 const splitting = process.argv[2] === '--split';
 const request = process.argv.slice(splitting ? 3 : 2).join(' ').trim();
+// Before anything can stop this session to ask the person: it is about this item, not an old plan.
+if (!splitting && process.env.CLAUDE_CODE_SESSION_ID) markBuildSession(process.env.CLAUDE_CODE_SESSION_ID);
 const root = findRecordsRoot(process.cwd());
 if (!root) {
   process.stdout.write('Signal: no .planning/BACKLOG.md in this project (or not in a git repository). Create one with a `# Backlog` heading and at least one `## ` section, file the item under it as `### <title>`, commit, and run this again.\n');

@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 import { runTests } from '../plugin/tools/lib/test-run.js';
 
-const HOOK = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugin', 'hooks', 'keep-executing.js');
+const HOOKS = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugin', 'hooks');
+const HOOK = join(HOOKS, 'keep-executing.js');
 
 const PLAN = '# Plan\n\n## Tasks\n\n### S1 — first\n**Depends on:** none\n\n### S2 — second\n**Depends on:** S1\n';
 
@@ -37,10 +38,11 @@ function project({ phase = 'EXECUTE', tier = 'FEATURE', attention = 'checkpointe
   return { dir, git };
 }
 
-function stop(cwd, { session = randomUUID(), prompt = 'p1', event = 'Stop' } = {}) {
+function stop(cwd, { session = randomUUID(), prompt = 'p1', event = 'Stop', env = {} } = {}) {
   const r = spawnSync('node', [HOOK], {
     input: JSON.stringify({ hook_event_name: event, session_id: session, prompt_id: prompt, cwd, stop_hook_active: false }),
     encoding: 'utf8',
+    env: { ...process.env, SIGNAL_SPRINT: '', ...env },
   });
   return { status: r.status, stderr: r.stderr, message: r.stdout ? JSON.parse(r.stdout).systemMessage : '' };
 }
@@ -91,6 +93,37 @@ describe('keep-executing.js', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).not.toMatch(/No test run/);
     expect(stop(project({ last: { id: 'S1', status: 'aborted' } }).dir).status).toBe(0);
+  });
+
+  // SIG-386: a /sig:build or sprint session was sent into the old plan of a project mid-EXECUTE.
+  const says = (cwd, session, prompt) =>
+    spawnSync('node', [join(HOOKS, 'show-open-items.js')], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, cwd, prompt }), encoding: 'utf8' });
+
+  it('lets a session stop once start-build.js ran in it, and still pushes any other session', () => {
+    const { dir } = project();
+    const session = randomUUID();
+    spawnSync('node', [join(HOOKS, 'start-build.js'), 'anything'], { cwd: dir, env: { ...process.env, CLAUDE_CODE_SESSION_ID: session }, encoding: 'utf8' });
+    expect(stop(dir, { session })).toEqual({ status: 0, stderr: '', message: '' });
+    expect(stop(dir, { session, prompt: 'p2' }).status).toBe(0);
+    expect(stop(dir).status).toBe(2);
+  });
+
+  it('lets a session given /sig:build or /sig:sprint stop, until it goes back to the plan', () => {
+    const { dir } = project();
+    for (const cmd of ['/sig:build water reminders', '/sig:sprint']) {
+      for (const back of ['/sig:execute', '/sig:drive', '/sig:resume']) {
+        const session = randomUUID();
+        says(dir, session, cmd);
+        says(dir, session, 'the first size');
+        expect(stop(dir, { session }).status, cmd).toBe(0);
+        says(dir, session, back);
+        expect(stop(dir, { session }).status, back).toBe(2);
+      }
+    }
+  });
+
+  it("lets a sprint's own session stop", () => {
+    expect(stop(project().dir, { env: { SIGNAL_SPRINT: '1' } }).status).toBe(0);
   });
 
   it('a second stop with nothing built is let go and says why; a new commit earns another push', () => {
