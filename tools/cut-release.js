@@ -25,7 +25,7 @@
 // Dry-run by default; `--apply` is required to write. Nothing is committed or
 // tagged — this prepares the edit and gets out of the way.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -375,7 +375,7 @@ async function main(argv) {
   const { version, title, apply } = parseReleaseArgs(argv);
 
   if (!version || !SEMVER_RE.test(version)) {
-    console.error('usage: node tools/cut-release.js <x.y.z> --title "..." [--apply]');
+    console.error('usage: node tools/cut-release.js <x.y.z> --title "..." [--apply] [--scan-projects]');
     process.exit(2);
   }
   if (!title) {
@@ -416,7 +416,13 @@ async function main(argv) {
   // refusing to release there would be absurd. But a skipped check must never
   // read as a passed one (`B39`, and the whole of `M5.E16`), so the absence is
   // announced in the same breath.
-  try {
+  //
+  // ONLY WHEN ASKED (`--scan-projects`): the projects it reads are live checkouts, and CLAUDE.md's rule is
+  // that Signal's tools are not run against those.
+  if (!argv.includes('--scan-projects')) {
+    console.log('Corpus pre-flight: SKIPPED — it reads the live projects beside this one. Pass --scan-projects to run it.');
+    console.log('  (Not a pass.)\n');
+  } else try {
     const { scanCorpus } = await import('./cross-project-scan.js');
     const corpus = await scanCorpus();
     if (corpus.scanned === 0) {
@@ -482,7 +488,9 @@ async function main(argv) {
   console.log('  gh release create v' + version);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Real paths, not `file://` + the path: a space is `%20` in the URL and a symlink is resolved in it, so
+// that comparison did not match and the script did nothing, silently (SIG-385).
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   try {
     // AWAITED: main became async when the corpus pre-flight landed, and an
     // un-awaited call would leave this catch unable to see a rejection —
