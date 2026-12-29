@@ -4,6 +4,8 @@
 // agent's stop is a separate event (SubagentStop), so a task's agent still returns to the session.
 //
 // It pushes (exit 2, the next instruction on stderr) only when all of these hold:
+// - the session is not on `/sig:build` or `/sig:sprint` work (`isBuildSession`, or SIGNAL_SPRINT in a
+//   sprint's own sessions): that is about a backlog item, not this plan;
 // - the phase is EXECUTE, the tier is not SKETCH, and attention is `checkpointed` or `unattended`
 //   (at `attended` the user confirms each wave, so a stop is a check-in);
 // - the plan's tasks are readable and some are not marked done in the progress file or
@@ -30,6 +32,7 @@ import { artifactName, resolveArtifactPath } from '../tools/lib/resume.js';
 import { readState } from '../tools/lib/state.js';
 import { checkTestRun } from '../tools/lib/test-run.js';
 import { findProjectRoot, statePhase } from './project-root.js';
+import { isBuildSession } from './records-root.js';
 
 const PUSH_LIMIT = { checkpointed: 5, unattended: 20 };
 const EXECUTE_MD = join(dirname(fileURLToPath(import.meta.url)), '..', 'commands', 'execute.md');
@@ -45,6 +48,7 @@ async function main() {
     return 0;
   }
   if (event?.hook_event_name !== 'Stop' || typeof event.session_id !== 'string') return 0;
+  if (process.env.SIGNAL_SPRINT || isBuildSession(event.session_id)) return 0;
   const cwd = typeof event.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : process.cwd();
   const found = findProjectRoot(cwd);
   if (!found || statePhase(found.state) !== 'EXECUTE') return 0;

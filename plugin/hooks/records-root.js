@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 
@@ -48,6 +48,17 @@ export const recordsText = (root) => readOr(join(root, '.planning', 'BACKLOG.md'
 /** Where the before-check leaves its note for the after-check, per session and project. */
 export const notePath = (sessionId, root) =>
   join(tmpdir(), `signal-build-note-${createHash('sha256').update(`${sessionId}\0${root}`).digest('hex').slice(0, 16)}.json`);
+
+/**
+ * Where a session is marked as on `/sig:build` or `/sig:sprint` work, so `keep-executing.js` does not
+ * send it into an old plan's tasks. Apart from the note, which the after-check removes as the same stop
+ * happens. Keyed by session only: it is set before a project's records are found, or exist.
+ */
+export const markPath = (sessionId) =>
+  join(tmpdir(), `signal-build-session-${createHash('sha256').update(sessionId).digest('hex').slice(0, 16)}`);
+export const markBuildSession = (sessionId) => writeFileSync(markPath(sessionId), '');
+export const unmarkBuildSession = (sessionId) => rmSync(markPath(sessionId), { force: true });
+export const isBuildSession = (sessionId) => existsSync(markPath(sessionId));
 
 /**
  * Start a build of `target`: leave the note the after-check reads (when there is a session id) and

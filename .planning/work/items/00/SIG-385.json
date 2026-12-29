@@ -1,13 +1,36 @@
 {
   "id": "SIG-385",
-  "type": "NEW",
+  "type": "BUG",
   "title": "cut-release.js prints nothing and does nothing when the repo path contains a space",
+  "priority": "P3",
   "source": "/sig:item",
   "events": [
     {
       "type": "created",
       "at": "2026-12-08T22:18:22.658Z",
       "by": "claude"
+    },
+    {
+      "type": "triaged",
+      "at": "2026-12-29T16:13:53.853Z",
+      "by": "claude",
+      "changes": {
+        "type": {
+          "from": "NEW",
+          "to": "BUG"
+        },
+        "priority": {
+          "from": null,
+          "to": "P3"
+        }
+      }
+    },
+    {
+      "type": "close_requested",
+      "at": "2026-12-29T16:13:53.928Z",
+      "by": "claude",
+      "reason": "fixed",
+      "proof": "864bda94574c1a46713dded32a4653d13fb8f95b"
     }
   ]
 }

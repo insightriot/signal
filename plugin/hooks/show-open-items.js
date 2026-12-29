@@ -12,13 +12,17 @@
 // A later prompt in the same session that names no item (the person's reply picking a size) is taken
 // as about the item the note names.
 //
+// It also marks a session given `/sig:build` or `/sig:sprint`, so `keep-executing.js` leaves it alone
+// (`start-build.js` cannot for a sprint: sizing runs it with no session id). Going back to the plan with
+// `/sig:execute`, `/sig:drive` or `/sig:resume` takes the mark away.
+//
 // Needs only a BACKLOG.md: no STATE.md, no phase. Anything it cannot read prints nothing.
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 import { findTarget, parseEntries, titleOf } from '../tools/lib/open-items.js';
-import { findRecordsRoot, notePath, readOr, startBuild } from './records-root.js';
+import { findRecordsRoot, markBuildSession, notePath, readOr, startBuild, unmarkBuildSession } from './records-root.js';
 
 function sessionItem(path, entries) {
   try {
@@ -38,6 +42,8 @@ function main() {
     return 0;
   }
   if (event?.hook_event_name !== 'UserPromptSubmit' || typeof event.prompt !== 'string' || typeof event.session_id !== 'string') return 0;
+  if (/^\s*\/sig:(build|sprint)\b/.test(event.prompt)) markBuildSession(event.session_id);
+  else if (/^\s*\/sig:(execute|drive|resume)\b/.test(event.prompt)) unmarkBuildSession(event.session_id);
   const cwd = typeof event.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : process.cwd();
   const root = findRecordsRoot(cwd);
   if (!root) return 0;

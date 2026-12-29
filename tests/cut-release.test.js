@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -39,6 +41,24 @@ describe('cut-release: argument parsing', () => {
 
   it('returns a null version when none is given', () => {
     expect(parseReleaseArgs(['node', 'x']).version).toBeNull();
+  });
+});
+
+describe('cut-release: run as a script', () => {
+  it('runs from a folder with a space in its path (SIG-385)', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'cut-release-')), 'Shared Tools', 'tools');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+    copyFileSync(join(ROOT, 'tools/cut-release.js'), join(dir, 'cut-release.js'));
+    const r = spawnSync('node', [join(dir, 'cut-release.js')], { encoding: 'utf8' });
+    expect(r.stderr).toMatch(/usage: node tools\/cut-release\.js/);
+    expect(r.status).toBe(2);
+  });
+
+  it('scans the projects beside this one only when asked', () => {
+    const src = readFileSync(join(ROOT, 'tools/cut-release.js'), 'utf8');
+    expect(src.indexOf("!argv.includes('--scan-projects')")).toBeGreaterThan(0);
+    expect(src.indexOf("!argv.includes('--scan-projects')")).toBeLessThan(src.indexOf("import('./cross-project-scan.js')"));
   });
 });
 

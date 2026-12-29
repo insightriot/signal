@@ -6,6 +6,23 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [0.1.64] — 2026-12-29 — Builds and sprints are not sent into an old plan
+
+### Fixed
+
+**`/sig:build` and `/sig:sprint` are no longer sent into an old plan.** In a project left partway through
+the six-phase workflow's EXECUTE phase, a session that stopped to ask you something, or had finished, was
+told to build the old plan's next task. Signal now leaves a session alone once you give it one of those two
+commands, and does the same for the sessions a sprint starts. `/sig:execute`, `/sig:drive` or `/sig:resume`
+takes it back to the plan. A build asked for in plain words, without `/sig:build`, can still be sent there.
+(SIG-386)
+
+**For maintainers:** `tools/cut-release.js` did nothing, and said nothing, when the repo's path had a space
+or a symlink in it. It runs now. It reads the other projects beside this one only with `--scan-projects`.
+(SIG-385)
+
+---
+
 ## [0.1.63] — 2026-12-28 — Work too big for one session is split into slices
 
 ### What you can now do
