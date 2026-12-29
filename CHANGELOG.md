@@ -6,7 +6,7 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
-## [Unreleased]
+## [0.1.64] — 2026-12-29 — Builds and sprints are not sent into an old plan
 
 ### Fixed
 
