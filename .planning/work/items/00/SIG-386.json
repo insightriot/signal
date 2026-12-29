@@ -24,6 +24,13 @@
           "to": "P2"
         }
       }
+    },
+    {
+      "type": "close_requested",
+      "at": "2026-12-29T16:13:53.927Z",
+      "by": "claude",
+      "reason": "fixed",
+      "proof": "2ed569b23d8fcbeb074de9495be06f8ae01cc3be"
     }
   ]
 }
