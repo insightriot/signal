@@ -199,8 +199,8 @@ describe('the release gate wires the corpus scan', () => {
     expect(src).toMatch(/scanCorpus/);
     // Blocks on defects...
     expect(src).toMatch(/DEFECTS IN SIGNAL found in the corpus\. Not cutting a release/);
-    // ...and a skip must never read as a pass. Both skip paths say so.
-    expect((src.match(/Not a pass/g) ?? []).length).toBe(2);
+    // ...and a skip must never read as a pass. All three skip paths say so (not asked for, nothing to scan, scan failed).
+    expect((src.match(/Not a pass/g) ?? []).length).toBe(3);
     // The async main must be awaited, or a rejection exits 0 silently.
     expect(src).toMatch(/await main\(process\.argv\)/);
   });
