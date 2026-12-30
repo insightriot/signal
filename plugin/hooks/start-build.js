@@ -39,6 +39,7 @@ if (splitting) {
   if (!s) say(`no item titled "${request}" in .planning/BACKLOG.md or BUGS.md. Use its full title; splitting an item does not change it.`, 1);
   if (!s.picked) say(`"${request}" has no size picked yet. Add its \`Picked:\` line, then run this again.`, 1);
   if (!s.split) say(`"${request}" has nothing to split: the size picked has no \`Slices:\` line.`, 0);
+  if (!s.size) say(wrong.trim(), 1);
   if (!wrong)
     say(`"${request}" is split right: all ${s.total} checks of "${s.size}" are in a slice. Later slices: ${s.later.map((t) => `"${t}"`).join(', ') || 'none'}. Commit it. Only slice 1, this item, is built now.`, 0);
   say(

@@ -355,7 +355,7 @@ function checkList(lines) {
       blank = true;
       return;
     } else if (end && !(bullet && indent === level && end[1].trim())) at = null;
-    else if (!bullet && /^\s*\**Cost\b/i.test(l)) ended = true;
+    else if ((bullet ? indent < level : level === null || indent <= level) && /^\s*(?:[-*]\s+)?\**(?:Cost\**\s*:|Too big (?:for|to)\b)/.test(l)) ended = true;
     else if (ended) unread.push(l.trim());
     else if (bullet && indent >= at && (level === null || indent <= level)) {
       level ??= indent;
@@ -398,7 +398,7 @@ function sizesIn(lines, picked) {
  * slice 1 (this item, below `Picked:`) or in a later slice, in the same words; the test file a check
  * names may differ, since a build may move it, and so may its reason for having none. `missing` lists the
  * checks that are in none, `problems` what else is wrong; `unread` is those of them about the text under `Sizes:`.
- * @returns {null|{split:boolean, picked:string|null, size?:string, total?:number, later?:string[], missing?:string[], problems?:string[], unread?:string[]}} null: no such item
+ * @returns {null|{split:boolean, picked:string|null, size?:string|null, total?:number, later?:string[], missing?:string[], problems?:string[], unread?:string[]}} null: no such item
  */
 export function splitState(records, title, file) {
   const e = findRecord(records, titleOf(String(title ?? '')), file);
@@ -415,6 +415,12 @@ export function splitState(records, title, file) {
   const tagged = SLICE_TAG_RE.test(e.heading);
   if (!picked || !(tagged || later.length || (size?.lines ?? drafted).some(slicesLine))) return { split: false, picked };
 
+  // Which size was picked is not known, so neither is whether it is a split one: ask for that alone.
+  if (!size) {
+    const p = `There is no size named "${picked}" under \`Sizes:\`, so its checks cannot be compared: keep the \`Sizes:\` text as it was picked from, and name the size in \`Picked:\` the same way.`;
+    return { split: true, picked, size: null, total: 0, later: later.map((x) => x.title), missing: [], problems: [p], unread: [p] };
+  }
+
   const unread = [];
   const all = [];
   const read = (s, seen) => {
@@ -424,17 +430,16 @@ export function splitState(records, title, file) {
     for (const a of also) {
       const named = sizes.filter((o) => o !== s && o.name && norm(a).includes(o.name));
       // What is left of "all of *As asked*, plus" once the sizes and the joining words are out is a check.
-      const rest = named.reduce((t, o) => t.replaceAll(o.name, ' '), norm(a)).replace(/['’]s\b/g, ' ').replace(/\b(?:all|every|everything|the|these|those|this|checks?|of|from|in|for|under|above|and|plus|also|as well as|with)\b/g, ' ');
+      const rest = named.reduce((t, o) => t.replaceAll(o.name, ' '), norm(a)).replace(/['’]s\b/g, ' ').replace(/\b(?:all|every|everything|the|these|those|this|checks?|of|from|in|for|under|above|and|plus|also|as well as|same as|with)\b/g, ' ');
       if (named.length && /[a-z0-9]/.test(rest)) unread.push(`The \`Checks:\` line of "${s.name}" says "${a}": write any check in it as a bullet under it, and leave only the size it adds to on that line.`);
       if (named.length) named.forEach((o) => read(o, [...seen, s]));
       else unread.push(`The \`Checks:\` line of "${s.name}" says "${a}", which cannot be read: write its checks out as bullets under it.`);
     }
     all.push(...checks);
   };
-  if (size) read(size, []);
-  else unread.push(`There is no size named "${picked}" under \`Sizes:\`, so its checks cannot be compared: keep the \`Sizes:\` text as it was picked from, and name the size in \`Picked:\` the same way.`);
-  if (size && blurred) unread.push(`Where "${size.name}" ends under \`Sizes:\` cannot be told: indent what belongs to each size under its bullet.`);
-  if (size && !all.length && !unread.length) unread.push(`No check could be read under "${size.name}" in \`Sizes:\`: write them as bullets under its \`Checks:\` line, indented under the size.`);
+  read(size, []);
+  if (blurred) unread.push(`Where "${size.name}" ends under \`Sizes:\` cannot be told: indent what belongs to each size under its bullet.`);
+  if (!all.length && !unread.length) unread.push(`No check could be read under "${size.name}" in \`Sizes:\`: write them as bullets under its \`Checks:\` line, indented under the size.`);
 
   const problems = [...unread];
   if (!tagged) problems.push(`The heading does not say it is only slice 1: add \` · slice 1 of ${later.length + 1}\` to the end of its heading.`);
@@ -624,14 +629,15 @@ export function checkFiled({ message, before, after, targetTitle, targetFile, it
     .map((e) => norm(e.title));
   // The later slices of the item, once filed, are open items too: "Not built yet: slice 2" names no new limit.
   const slices = recordEntries(after).filter((e) => e.item && norm(sliceOf(e.body) ?? '') === norm(targetTitle ?? '') && targetTitle);
+  // Only when the slice is what is left, first in the sentence or right after "not built yet": a limit
+  // "in slice 2" is still one.
   const filedSlice = (l) => {
     if (!slices.length) return false;
     const about = sentencesOf(l).filter((x) => LIMIT_RE.test(x));
     return (about.length ? about : [l]).every((x) => {
-      if (slices.some((e) => norm(x).includes(norm(e.title)))) return true;
-      if (/\b(?:later|other|remaining) slices?\b/i.test(x)) return true;
-      const named = [...x.matchAll(/\bslices?\s+(\d+(?:(?:\s*,\s*|\s*,?\s+and\s+|\s+to\s+|\s*[-–]\s*)\d+)*)/gi)].flatMap((m) => m[1].match(/\d+/g).map(Number));
-      return named.length > 0 && named.every((n) => n > 1 && n <= slices.length + 1);
+      const t = slices.reduce((y, e) => y.replaceAll(norm(e.title), 'slice 2'), norm(x));
+      const m = /(?:^\W*|\b(?:built|yet|done|open|left|remaining|follow-?ups?)\W+)(?:the )?(?:(?:later|other|remaining) slices?\b|slices? (\d+(?:(?:, | ?,? and | to | ?[-–] ?)\d+)*))/.exec(t);
+      return Boolean(m) && (m[1] ?? '2').match(/\d+/g).every((n) => +n > 1 && +n <= slices.length + 1);
     });
   };
   const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)) && !openTitles.some((t) => norm(l).includes(t)) && !filedSlice(l));
