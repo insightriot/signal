@@ -88,8 +88,8 @@ If the command, agent or skill roster changed, refresh `docs/map/index.html` bef
 
 Node.js 22 or newer. git 2.38 or newer. Claude Code is the runtime.
 
-## MPS (automated, by design)
+## Project status
 
-A daily `mps-compiler[bot]` job regenerates [`STATUS.md`](STATUS.md) with `[skip ci]` commits. Rebase
-past it on push. Do not delete `STATUS.md`. Do not hand-edit its frontmatter, its `owner=agent`
-sections or "Recent reality"; the `owner=human` sections are safe to edit.
+Use the [changelog](CHANGELOG.md) for releases and recent merged changes for current work.
+The old reporting job has stopped. Keep `STATUS.md` and `STATUS.manifest.yaml` as historical
+snapshots. Do not regenerate them.
