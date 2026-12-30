@@ -4,7 +4,7 @@
 // `check-limits-filed.js` reads at the end, keyed by this session (CLAUDE_CODE_SESSION_ID).
 //
 // When nothing matches it says so, with the closest entries if any, so the agent can file the item
-// and run this again. Exit code is always 0; what to do next is in the output.
+// and run this again. Exit code is 0 for a build; what to do next is in the output.
 //
 // `--split <title>` is the other use, right after a size with a `Slices:` line is picked: it says how to
 // file the slices, then checks that every check of that size is in one (`splitState`). It only reads:
@@ -42,7 +42,7 @@ if (splitting) {
   if (!wrong)
     say(`"${request}" is split right: all ${s.total} checks of "${s.size}" are in a slice. Later slices: ${s.later.map((t) => `"${t}"`).join(', ') || 'none'}. Commit it. Only slice 1, this item, is built now.`, 0);
   say(
-    (s.later.length ? `the split of "${request}" is not right yet. ${wrong}` : `"${request}" is to be split, and no later slice is filed yet.\n`) +
+    (s.later.length ? `the split of "${request}" is not right yet. ${wrong}` : `"${request}" is to be split, and no later slice is filed yet.\n${s.unread.map((p) => `${p}\n`).join('')}`) +
       'How to file the slices:\n' +
       '- This item becomes slice 1. Keep its title and `Sizes:` as they are, add ` · slice 1 of <how many>` to the end of its heading, and under `Picked:` put only slice 1\'s `Files:` and `Checks:`.\n' +
       `- File each later slice right after this item, in order, as its own open item: a title saying what it adds, a line \`Slice of: ${request}\`, the outcome in a sentence or two, and its \`Checks:\` as bullets. It gets no \`Picked:\` or \`Files:\`: it is sized with the person when they reach it.\n` +
