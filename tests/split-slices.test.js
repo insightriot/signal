@@ -188,6 +188,14 @@ describe('what the split check lets an agent change', () => {
       expect(quiet(Q + no), no).toEqual([QUIET]);
   });
 
+  it('and not what a check says beside its reason for having no test', () => {
+    const md = (c) => swap(FULL, `  - ${QUIET}\n  Slices:`, `  - ${QUIET}\n  - ${c}\n  Slices:`);
+    for (const c of ['The bell rings (not testable by code: needs a speaker) and never logs the bed.', 'The bell rings. Not testable by code: needs a speaker. It never logs the bed.']) {
+      expect(splitState(`${md(c)}- The bell rings.\n`, T).missing, c).toEqual([c]);
+      expect(splitState(`${md(c)}- ${c.replace('needs a speaker', 'it is a sound')}\n`, T).missing, c).toEqual([]);
+    }
+  });
+
   it('a later slice may hold a check that starts like a label, and still no real `Files:` line', () => {
     for (const c of ['Files: every export opens.', 'Sizes: every bed size is listed.', 'Picked: the bed picked is named.']) {
       const md = swap(FULL, `  - ${QUIET}\n  Slices:`, `  - ${QUIET}\n  - ${c}\n  Slices:`) + `- ${c}\n`;
@@ -203,9 +211,9 @@ describe('what the split check lets an agent change', () => {
 
   it('saying a filed slice is not built yet is not a new limit, and anything else is', () => {
     const says = (message, after = FULL) => checkFiled({ message, before: LOST + BUGS_MARK, after: after + BUGS_MARK, targetTitle: T }).ok;
-    for (const ok of ['Built slice 1. Not built yet: slice 2, filed as its own item.', 'Not built yet: slices 2 and 3.', 'The later slices are not built yet.', 'Not done:\n- slice 2\n- Quiet hours for water reminders'])
+    for (const ok of ['Built slice 1. Not built yet: slice 2, filed as its own item.', 'Not built yet: slices 2 and 3.', 'The later slices are not built yet.', 'Not done:\n- slice 2\n- Quiet hours for water reminders', 'Not built yet: slices 2 and 3, each filed as its own open item.', 'Not built yet: slice 2 (snooze) and slice 3 (quiet hours).', 'Not done: the later slices, which are still open in the backlog.'])
       expect(says(ok), ok).toBe(true);
-    for (const no of ['Not built yet: slice 4.', 'Not built yet: slice 2. Offline beds are not handled.', 'Slice 1 is not tested on a phone.', 'Offline beds are not handled in the later slices.', 'Offline beds are not handled in slice 2.', 'Known limit: offline beds.'])
+    for (const no of ['Not built yet: slice 4.', 'Not built yet: slice 2. Offline beds are not handled.', 'Slice 1 is not tested on a phone.', 'Offline beds are not handled in the later slices.', 'Offline beds are not handled in slice 2.', 'Not built yet: slice 2, and offline beds are not handled.', 'Not built yet: slice 2 and offline beds.', 'Slice 2 is not built yet and the phone layout is not tested.', 'The phone layout is not tested, not built yet: slice 2.', 'Not built yet: slice 2 and slice 4.', 'Known limit: offline beds.'])
       expect(says(no), no).toBe(false);
     expect(says('Not built yet: slice 2.', FULL.split('### Snooze')[0])).toBe(false);
   });
@@ -322,6 +330,18 @@ describe('in a project', () => {
     expect(r.stdout).toMatch(/This item becomes slice 1/);
     expect(r.stdout).toMatch(/`Slice of: Planner: water reminders`/);
     expect(r.stdout).toMatch(/no `Picked:` or `Files:`/);
+  });
+
+  it('--split tells no one to build now: a sprint files the slices in a session that edits no code', () => {
+    writeFileSync(file(), LOST);
+    const wrong = start('--split', T).stdout;
+    writeFileSync(file(), FULL);
+    const right = start('--split', T);
+    expect(right.status).toBe(0);
+    for (const out of [wrong, right.stdout]) {
+      expect(out).toContain('When this item is built, build only slice 1.');
+      expect(out).not.toMatch(/built now|commit, and build/);
+    }
   });
 
   it('--split says what it cannot read on the first run too, before any slice is filed', () => {

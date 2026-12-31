@@ -471,7 +471,9 @@ export function splitState(records, title, file) {
   const bare = (c) =>
     full(
       c
-        .replace(/[\s(]*\bnot testable by code\b.*$/i, '')
+        // Only the reason goes: what the check says after it still counts.
+        .replace(/\s*\(\s*not testable by code\b[^)]*\)/i, '')
+        .replace(/\s*\bnot testable by code\b[^.]*\.?/i, '')
         .replace(/(?:\b(?:in|tests?|tested|by|see)\b[:\s]*)*\(?`([^`\s]+)`\)?(?:\s*(?:,|\band\b)\s*(?=\(?`[^`\s]+\.(?:test|spec)\.))?/gi, (m, p) => (isTest(p) ? ' ' : m)),
     )
       .replace(/\(\s*\)|[\s,:;.]+$/g, '')
@@ -630,14 +632,19 @@ export function checkFiled({ message, before, after, targetTitle, targetFile, it
   // The later slices of the item, once filed, are open items too: "Not built yet: slice 2" names no new limit.
   const slices = recordEntries(after).filter((e) => e.item && norm(sliceOf(e.body) ?? '') === norm(targetTitle ?? '') && targetTitle);
   // Only when the slice is what is left, first in the sentence or right after "not built yet": a limit
-  // "in slice 2" is still one.
+  // "in slice 2" is still one, and so is one beside it ("slice 2, and offline beds are not handled").
+  const real = (n) => +n > 1 && +n <= slices.length + 1;
+  const parts = (y) => y.replace(/\([^)]*\)/g, ' ').split(/,|\b(?:and|plus|but)\b/);
+  const aboutSlices = (y) => /^\W*(?:$|(?:the )?(?:(?:later|other|remaining) )?slices?\b|(?:each|both|all|filed|which|still|sized|as|its own|their own)\b)/.test(y) && [...y.matchAll(/\bslices? (\d+)/g)].every((n) => real(n[1]));
   const filedSlice = (l) => {
     if (!slices.length) return false;
     const about = sentencesOf(l).filter((x) => LIMIT_RE.test(x));
     return (about.length ? about : [l]).every((x) => {
       const t = slices.reduce((y, e) => y.replaceAll(norm(e.title), 'slice 2'), norm(x));
       const m = /(?:^\W*|\b(?:built|yet|done|open|left|remaining|follow-?ups?)\W+)(?:the )?(?:(?:later|other|remaining) slices?\b|slices? (\d+(?:(?:, | ?,? and | to | ?[-–] ?)\d+)*))/.exec(t);
-      return Boolean(m) && (m[1] ?? '2').match(/\d+/g).every((n) => +n > 1 && +n <= slices.length + 1);
+      if (!m || !(m[1] ?? '2').match(/\d+/g).every(real)) return false;
+      const [, ...rest] = parts(t.slice(m.index + m[0].length));
+      return rest.every(aboutSlices) && !parts(t.slice(0, m.index)).slice(0, -1).some((y) => LIMIT_RE.test(y));
     });
   };
   const limits = limitLines(message).filter((l) => !items.some((it) => restatesItem(it, l)) && !openTitles.some((t) => norm(l).includes(t)) && !filedSlice(l));
