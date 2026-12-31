@@ -99,6 +99,126 @@ describe('the split check', () => {
   });
 });
 
+describe('what the split check cannot read, it says', () => {
+  const DEEPER = '  - No reminder is sent between 21:00 and 07:00. `tests/quiet.test.js`\n  Slices:';
+  const after = (text) => swap(FULL, DEEPER, DEEPER.replace('  Slices:', `${text}  Slices:`));
+  const X = 'The bell rings once.';
+
+  it.each([
+    ['a second label', `  By hand:\n  - ${X}\n`],
+    ['a nested bullet', `    - ${X}\n`],
+    ['a sentence between bullets', `\n  And by hand:\n\n  - ${X}\n`],
+    ['a + bullet', `  + ${X}\n`],
+    ['a line of its own', `\n  By hand: ${X}\n`],
+  ])('a check of the picked size under %s', (_, text) => {
+    const s = splitState(after(text), T);
+    expect([...s.problems, ...s.missing].join()).toContain(X);
+    // Doing what it says clears it.
+    expect(splitState(`${after(`  - ${X}\n`)}- ${X}\n`, T)).toMatchObject({ total: 5, missing: [], problems: [] });
+  });
+
+  it('a lead-in line before the bullets, and the bullets under it are still read', () => {
+    const s = splitState(swap(FULL, 'plus:\n  - A snoozed', 'plus:\n  These must pass:\n  - A snoozed'), T);
+    expect(s).toMatchObject({ total: 4, missing: [] });
+    expect(s.problems.join()).toContain('These must pass:');
+  });
+
+  it('a check written on the `plus:` line', () => {
+    expect(splitState(swap(FULL, 'Checks: all of *As asked*, plus:', `Checks: all of *As asked*, plus: ${X}`), T).problems.join()).toMatch(/the bell rings once/i);
+    for (const ok of ["everything in *As asked*, and:", "all of *As asked*'s checks, plus these:", 'the checks of *As asked* and also:', 'same as *As asked*, plus:'])
+      expect(splitState(swap(FULL, 'all of *As asked*, plus:\n  - A snoozed', `${ok}\n  - A snoozed`), T).problems, ok).toEqual([]);
+  });
+
+  it('a check that starts like a label is a check, and the size\'s cost is not one', () => {
+    for (const c of ['Sizes: every bed size is listed.', 'Picked: the bed picked is named.', 'Slices: a cut melon is counted.'])
+      expect(splitState(after(`  - ${c}\n`), T), c).toMatchObject({ total: 5, missing: [c] });
+    for (const text of ['  Cost: 3x\n', '  Too big for one session.\n']) expect(splitState(after(text), T), text).toMatchObject({ total: 4, missing: [], problems: [] });
+    const labels = FULL.replace(/^ {2}(- .*)$/gm, '    $1').replace(/^ {2}(Files|Checks|Slices)/gm, '  - $1').replace('  - Slices:', '  - Cost: 3x\n  - Slices:');
+    expect(splitState(labels, T)).toMatchObject({ total: 4, missing: [], problems: [] });
+    expect(splitState(after('  Cost: 3x\n  - The bell rings once.\n'), T).problems.join()).toContain('The bell rings once.');
+  });
+
+  it('a size it cannot match to the pick, when slices are listed', () => {
+    const at = '- **Deeper — reminders you can live with (about 3x). Recommended.**';
+    for (const name of ['- **Recommended: Deeper** —', '- **Deeper / recommended** —']) {
+      const s = splitState(swap(FULL.split('### Snooze')[0].replace(' · slice 1 of 3', ''), at, name), T);
+      expect(s, name).toMatchObject({ split: true });
+      expect(s.problems.join(), name).toMatch(/no size named "Deeper"/);
+    }
+    const first = FULL.split('### Snooze')[0].replace(' · slice 1 of 3', '').replace('  Slices:', '  Slices (thinnest first):');
+    expect(splitState(first, T)).toMatchObject({ split: true, total: 4 });
+  });
+
+  it('a pick it cannot match is asked to be named right, and nothing else: that size may not be a split one', () => {
+    const md = `## A\n\n### ${T}\nSizes:\n- **Quick fix** - x.\n  Checks:\n  - one\n- **Full rewrite** - y.\n  Checks:\n  - two\n  Slices:\n  - a\n  - b\n\nPicked: Quick\nFiles: \`a.js\`\nChecks:\n- one\n`;
+    const s = splitState(md, T);
+    expect(s.problems).toHaveLength(1);
+    expect(s.problems[0]).toMatch(/no size named "Quick"/);
+    expect(splitState(md.replace('Picked: Quick', 'Picked: Quick fix'), T)).toMatchObject({ split: false });
+  });
+
+  it('a wrapped check whose second line opens with "cost" is read to its end', () => {
+    for (const [a, b] of [['cost per bed', 'cost per year'], ['Cost: per bed', 'Cost: per year'], ['too big to read', 'too big to miss']]) {
+      const md = swap(FULL, DEEPER, DEEPER.replace('  Slices:', `  - The list shows the\n    ${a}\n  Slices:`));
+      expect(splitState(`${md}- The list shows the\n  ${a}\n`, T), a).toMatchObject({ total: 5, missing: [], problems: [] });
+      expect(splitState(`${md}- The list shows the\n  ${b}\n`, T).missing, a).toEqual([`The list shows the ${a}`]);
+    }
+  });
+
+  it('does not mix up the checks of sizes with names of their own', () => {
+    const size = (n) => `- **${n}** - x.\n  Checks:\n  - ${n} works.\n`;
+    const md = `## A\n\n### ${T} · slice 1 of 2\nSizes:\n${size('Small')}${size('Medium')}  Slices:\n  - a\n  - b\n${size('Large')}\nPicked: Medium\nFiles: \`a.js\`\nChecks:\n- Medium works.\n\n### The rest\nSlice of: ${T}\n`;
+    expect(splitState(md, T)).toMatchObject({ total: 1, missing: [], problems: [] });
+    // With nothing indented under the sizes there is no telling where one ends.
+    expect(splitState(md.replace(/^ {2}/gm, ''), T).problems.join()).toMatch(/indent/);
+  });
+});
+
+describe('what the split check lets an agent change', () => {
+  const quiet = (text) => splitState(`${LOST}\nChecks:\n- ${text}\n`, T).missing;
+  const Q = 'No reminder is sent between 21:00 and 07:00';
+
+  it('the test files a check names, or why it has none', () => {
+    for (const ok of ['. `tests/quiet.test.js`, `tests/night.test.js`', ' (`tests/quiet.test.js` and `tests/night.test.js`)', '. Not testable by code: it needs a real night.', ' (not testable by code: it needs a real night)'])
+      expect(quiet(Q + ok), ok).toEqual([]);
+  });
+
+  it('and not what the check says', () => {
+    for (const no of [', usually. `tests/quiet.test.js`, `tests/night.test.js`', ' on weekdays. Not testable by code: it needs a real night.', ' and `src/other.js`'])
+      expect(quiet(Q + no), no).toEqual([QUIET]);
+  });
+
+  it('and not what a check says beside its reason for having no test', () => {
+    const md = (c) => swap(FULL, `  - ${QUIET}\n  Slices:`, `  - ${QUIET}\n  - ${c}\n  Slices:`);
+    for (const c of ['The bell rings (not testable by code: needs a speaker) and never logs the bed.', 'The bell rings. Not testable by code: needs a speaker. It never logs the bed.']) {
+      expect(splitState(`${md(c)}- The bell rings.\n`, T).missing, c).toEqual([c]);
+      expect(splitState(`${md(c)}- ${c.replace('needs a speaker', 'it is a sound')}\n`, T).missing, c).toEqual([]);
+    }
+  });
+
+  it('a later slice may hold a check that starts like a label, and still no real `Files:` line', () => {
+    for (const c of ['Files: every export opens.', 'Sizes: every bed size is listed.', 'Picked: the bed picked is named.']) {
+      const md = swap(FULL, `  - ${QUIET}\n  Slices:`, `  - ${QUIET}\n  - ${c}\n  Slices:`) + `- ${c}\n`;
+      expect(splitState(md, T), c).toMatchObject({ total: 5, missing: [], problems: [] });
+      expect(splitState(`${md}\nFiles: \`src/quiet.js\`\n`, T).problems.join(), c).toMatch(/`Picked:` or `Files:` line/);
+    }
+  });
+
+  it('finds the open item when a finished one has the same title', () => {
+    const md = FULL.replace('## Garden planner\n', `## Garden planner\n\n### ~~${T}~~ · **DONE**\nOld.\n`);
+    expect(splitState(md, T)).toMatchObject({ split: true, total: 4, missing: [] });
+  });
+
+  it('saying a filed slice is not built yet is not a new limit, and anything else is', () => {
+    const says = (message, after = FULL) => checkFiled({ message, before: LOST + BUGS_MARK, after: after + BUGS_MARK, targetTitle: T }).ok;
+    for (const ok of ['Built slice 1. Not built yet: slice 2, filed as its own item.', 'Not built yet: slices 2 and 3.', 'The later slices are not built yet.', 'Not done:\n- slice 2\n- Quiet hours for water reminders', 'Not built yet: slices 2 and 3, each filed as its own open item.', 'Not built yet: slice 2 (snooze) and slice 3 (quiet hours).', 'Not done: the later slices, which are still open in the backlog.'])
+      expect(says(ok), ok).toBe(true);
+    for (const no of ['Not built yet: slice 4.', 'Not built yet: slice 2. Offline beds are not handled.', 'Slice 1 is not tested on a phone.', 'Offline beds are not handled in the later slices.', 'Offline beds are not handled in slice 2.', 'Not built yet: slice 2, and offline beds are not handled.', 'Not built yet: slice 2 and offline beds.', 'Slice 2 is not built yet and the phone layout is not tested.', 'The phone layout is not tested, not built yet: slice 2.', 'Not built yet: slice 2 and slice 4.', 'Known limit: offline beds.'])
+      expect(says(no), no).toBe(false);
+    expect(says('Not built yet: slice 2.', FULL.split('### Snooze')[0])).toBe(false);
+  });
+});
+
 describe('what the agent is told', () => {
   it('asks for slices while sizing, by what works and not by layer, and names the command for after the pick', () => {
     const unsized = `## A\n\n### ${T}\nSend one.\n`;
@@ -210,6 +330,31 @@ describe('in a project', () => {
     expect(r.stdout).toMatch(/This item becomes slice 1/);
     expect(r.stdout).toMatch(/`Slice of: Planner: water reminders`/);
     expect(r.stdout).toMatch(/no `Picked:` or `Files:`/);
+  });
+
+  it('--split tells no one to build now: a sprint files the slices in a session that edits no code', () => {
+    writeFileSync(file(), LOST);
+    const wrong = start('--split', T).stdout;
+    writeFileSync(file(), FULL);
+    const right = start('--split', T);
+    expect(right.status).toBe(0);
+    for (const out of [wrong, right.stdout]) {
+      expect(out).toContain('When this item is built, build only slice 1.');
+      expect(out).not.toMatch(/built now|commit, and build/);
+    }
+  });
+
+  it('--split says what it cannot read on the first run too, before any slice is filed', () => {
+    const fresh = swap(FULL.split('### Snooze')[0], ' · slice 1 of 3', '');
+    writeFileSync(file(), swap(fresh, '  Slices:', '  By hand:\n  - The bell rings once.\n  Slices:'));
+    const lost = start('--split', T);
+    expect(lost.status).toBe(1);
+    expect(lost.stdout).toContain('The bell rings once.');
+    expect(lost.stdout).toMatch(/This item becomes slice 1/);
+    writeFileSync(file(), swap(fresh, '- **Deeper — ', '- **Recommended: Deeper — '));
+    const named = start('--split', T);
+    expect(named).toMatchObject({ status: 1, stdout: expect.stringMatching(/no size named "Deeper"/) });
+    expect(named.stdout).not.toMatch(/This item becomes slice 1/);
   });
 
   it('--split says when there is nothing to split, no pick, or no such item', () => {
