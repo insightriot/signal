@@ -6,6 +6,25 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+**The check that a split lost nothing now says what it could not read.** When an item is split into slices,
+a script names any check of the size you picked that is in no slice. It silently skipped checks it could not
+read, such as one under a second heading or indented differently, so a lost one could pass. It now quotes
+those lines and says how to rewrite them. When the size in `Picked:` matches none of the listed sizes, it
+asks for the right name; before, it could say there was nothing to split.
+
+**It objects to fewer harmless things.** A check may name a second test file, or change its reason for having
+no test. "Not built yet: slice 2" no longer counts as an unfiled limit once that slice is filed. A new limit
+named beside it still does.
+
+**After a split, the agent is no longer told to build at once.** `/sig:sprint` files the slices while it is
+only sizing, so the message now says to build only slice 1 when that item is built.
+
+---
+
 ## [0.1.64] — 2026-12-29 — Builds and sprints are not sent into an old plan
 
 ### Fixed
