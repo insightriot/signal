@@ -1161,9 +1161,23 @@ Split from `SIG-342` at M6.E18 SHIP (`D-M6E18-2`): M6.E18 took the symlinked-rep
 
 plugin.json has said 0.1.53 since 2026-10-23, so the course correction (49 plugin commits: five rewritten phase commands, SIG-373, STATE committed with each phase instead of a second commit) is on main but no installed copy has it. A real project was still making a separate "STATE marked fresh" commit at every phase close, which main no longer needs. Plan: cut 0.1.54 with tools/cut-release.js after the ship rewrite, so the release carries the whole set; the CHANGELOG says what was removed (checkpoint, doctor, update, permissions). Checked: the state file format did not change (new fields optional), and work-records.js, work-record.js and unit-records.js are byte-identical to 0.1.53.
 
-### A later slice can lose a check when it is sized · SIG-389
+### The sprint summary lists the checks only a person can do · SIG-388 · closed (wontdo)
 
-**Status:** triaged (T)
+**Status:** closed 2026-12-31 (wontdo)
+
+A check can say "not testable by code", and the end-of-build check accepts that (`untestedChecks` in `plugin/tools/lib/open-items.js`). The summary printed after a sprint (`summary` in `plugin/tools/lib/sprint.js`) does not mention those checks. The person is told to review the branch, but not which checks are still theirs.
+
+**Proposed:** before the line "Nothing was pushed or merged", print "Only you can check these:" with each built item's "not testable by code" checks, copied from the item by the script. Leave it out when there are none.
+
+**When to build it:** after the first real sprint that leaves such a check behind. Not before.
+
+**Evidence:** thin. One item in the test project has checks only a person can do. Its notes mentioned the outstanding testing, so nothing was lost. An outside course on coding with agents ends its task lists with a test list for the person, and in its example that testing found a fault the automated tests had missed. Building the list from `Checks:` lines is our own design.
+
+**Done when:** a sprint that builds an item with a "not testable by code" check prints that check in its summary, and one with no such check prints no heading.
+
+### A later slice can lose a check when it is sized · SIG-389 · closed (wontdo)
+
+**Status:** closed 2026-12-31 (wontdo)
 
 When an item is split, each later slice is filed as its own item with its own `Checks:`. When that slice is sized, only wording stops one being left out: `shapingText` in `plugin/tools/lib/open-items.js` says "every size keeps the `Checks:` it already lists". No script compares the two lists. `splitState` checks the item that was split, not the slice being built.
 
@@ -1173,9 +1187,9 @@ When an item is split, each later slice is filed as its own item with its own `C
 
 **Done when:** building a later slice whose picked size leaves out one of the checks it was filed with sends the agent back once, naming that check, and one that keeps them all passes.
 
-### The CLAUDE.md size warning misses imported files · SIG-390
+### The CLAUDE.md size warning misses imported files · SIG-390 · closed (wontdo)
 
-**Status:** triaged (T)
+**Status:** closed 2026-12-31 (wontdo)
 
 `checkClaudeMdBloat` in `plugin/tools/lib/sweep.js` measures only `CLAUDE.md` itself. A `CLAUDE.md` that is one line, `@AGENTS.md`, looks tiny however much it loads. The limit is also high: 40 KB (`CLAUDE_MD_BLOAT_BYTES`).
 

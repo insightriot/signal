@@ -1,0 +1,36 @@
+{
+  "id": "SIG-388",
+  "type": "FEAT",
+  "title": "The sprint summary lists the checks only a person can do",
+  "priority": "low",
+  "source": "/sig:item",
+  "events": [
+    {
+      "type": "created",
+      "at": "2026-12-26T13:43:41.307Z",
+      "by": "claude"
+    },
+    {
+      "type": "triaged",
+      "at": "2026-12-26T13:43:41.471Z",
+      "by": "claude",
+      "changes": {
+        "type": {
+          "from": "NEW",
+          "to": "FEAT"
+        },
+        "priority": {
+          "from": null,
+          "to": "low"
+        }
+      }
+    },
+    {
+      "type": "closed",
+      "at": "2026-12-31T22:01:00.412Z",
+      "by": "claude",
+      "reason": "wontdo",
+      "proof": "No failure has been traced to it. Closed by the maintainer's decision on 2026-12-31; reopen it if it causes real trouble."
+    }
+  ]
+}
