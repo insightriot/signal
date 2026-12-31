@@ -6,7 +6,7 @@ All notable changes to Signal are documented here. Format loosely follows [Keep 
 
 ---
 
-## [Unreleased]
+## [0.1.65] — 2026-12-31 — The split check says what it could not read
 
 ### Fixed
 
