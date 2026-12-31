@@ -1160,3 +1160,29 @@ Split from `SIG-342` at M6.E18 SHIP (`D-M6E18-2`): M6.E18 took the symlinked-rep
 **Status:** closed 2026-12-13 (stale)
 
 plugin.json has said 0.1.53 since 2026-10-23, so the course correction (49 plugin commits: five rewritten phase commands, SIG-373, STATE committed with each phase instead of a second commit) is on main but no installed copy has it. A real project was still making a separate "STATE marked fresh" commit at every phase close, which main no longer needs. Plan: cut 0.1.54 with tools/cut-release.js after the ship rewrite, so the release carries the whole set; the CHANGELOG says what was removed (checkpoint, doctor, update, permissions). Checked: the state file format did not change (new fields optional), and work-records.js, work-record.js and unit-records.js are byte-identical to 0.1.53.
+
+### A later slice can lose a check when it is sized · SIG-389
+
+**Status:** triaged (T)
+
+When an item is split, each later slice is filed as its own item with its own `Checks:`. When that slice is sized, only wording stops one being left out: `shapingText` in `plugin/tools/lib/open-items.js` says "every size keeps the `Checks:` it already lists". No script compares the two lists. `splitState` checks the item that was split, not the slice being built.
+
+**Proposed:** the end-of-build check (`plugin/hooks/check-limits-filed.js`) compares the checks filed with the slice against those of the picked size, and names any that are missing.
+
+**Evidence:** found by reading the code. Not seen in a real build.
+
+**Done when:** building a later slice whose picked size leaves out one of the checks it was filed with sends the agent back once, naming that check, and one that keeps them all passes.
+
+### The CLAUDE.md size warning misses imported files · SIG-390
+
+**Status:** triaged (T)
+
+`checkClaudeMdBloat` in `plugin/tools/lib/sweep.js` measures only `CLAUDE.md` itself. A `CLAUDE.md` that is one line, `@AGENTS.md`, looks tiny however much it loads. The limit is also high: 40 KB (`CLAUDE_MD_BLOAT_BYTES`).
+
+**Proposed:** count the files imported with `@` too, or `AGENTS.md` when there is no `CLAUDE.md`. Warn above 200 lines, and separately when `AGENTS.md` passes 32 KiB.
+
+**Evidence:** seen in two projects with instruction files of 32 to 34 KB. No failed session has been traced to it.
+
+**Related:** SIG-160 (size budgets for documentation files in general).
+
+**Done when:** `/sig:docs-sweep` warns about a one-line `CLAUDE.md` that imports a file of more than 200 lines, and about an `AGENTS.md` over 32 KiB, and says nothing about a short one.

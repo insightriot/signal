@@ -1,0 +1,19 @@
+{
+  "id": "SIG-389",
+  "type": "FEAT",
+  "title": "A later slice can lose a check when it is sized",
+  "priority": "low",
+  "source": "/sig:item",
+  "events": [
+    {
+      "type": "created",
+      "at": "2026-12-31T21:47:36.328Z",
+      "by": "claude"
+    },
+    {
+      "type": "triaged",
+      "at": "2026-12-31T21:47:36.328Z",
+      "by": "claude"
+    }
+  ]
+}
